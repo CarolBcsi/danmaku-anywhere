@@ -13,6 +13,7 @@ import { ExtStorageService } from '@/common/storage/ExtStorageService'
 import { isServiceWorker } from '@/common/utils/utils'
 import {
   defaultProviderConfigs,
+  dropRemovedProviders,
   ensureBuiltinProviders,
   migrateBuiltinPrefixedProviderIds,
   migrateDanDanPlayApiBaseUrl,
@@ -91,7 +92,7 @@ export class ProviderConfigService implements IStoreService {
           }
         },
       })
-      .version(LATEST_PROVIDER_CONFIG_VERSION, {
+      .version(5, {
         upgrade: (data) => {
           try {
             return migrateDropDeadProviderFields(data)
@@ -104,6 +105,13 @@ export class ProviderConfigService implements IStoreService {
             )
             return data
           }
+        },
+      })
+      .version(LATEST_PROVIDER_CONFIG_VERSION, {
+        upgrade: (data, context) => {
+          const kept = dropRemovedProviders(data)
+          context.retire(data.length - kept.length)
+          return kept
         },
       })
   }

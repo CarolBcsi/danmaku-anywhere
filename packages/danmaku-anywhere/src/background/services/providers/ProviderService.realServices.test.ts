@@ -14,10 +14,10 @@ import { ManifestRegistry } from './ManifestRegistry'
 import { ProviderService } from './ProviderService'
 
 const dandanplay = makeProviderConfig({ id: 'dandanplay', name: 'DDP' })
-const bilibili = makeProviderConfig({
-  id: 'bilibili',
-  manifestId: 'bilibili',
-  name: 'Bilibili',
+const tencent = makeProviderConfig({
+  id: 'tencent',
+  manifestId: 'tencent',
+  name: 'Tencent',
 })
 
 async function seedProviders(
@@ -40,6 +40,15 @@ function holdStoredManifests() {
   return () => release.resolve({})
 }
 
+function stubGlobalFetchUnreachable() {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => {
+      throw new TypeError('offline')
+    })
+  )
+}
+
 function settle<T>(promise: Promise<T>) {
   return promise.then(
     (value) => ({ value }),
@@ -52,6 +61,7 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  vi.unstubAllGlobals()
   await Dexie.delete(DANMAKU_DB_NAME)
 })
 
@@ -72,7 +82,7 @@ describe('ProviderService while the manifest registry is loading', () => {
   })
 
   it('recognizes a pasted URL once the stored manifests have been read', async () => {
-    await seedProviders(bilibili)
+    await seedProviders(tencent)
     const release = holdStoredManifests()
     vi.spyOn(ManifestRunner.prototype, 'runParseUrl').mockResolvedValue({
       seasonInsert: {
@@ -90,13 +100,13 @@ describe('ProviderService while the manifest registry is loading', () => {
     const service = createUpgradeContainer().get(ProviderService)
 
     const pending = settle(
-      service.parseUrl('https://www.bilibili.com/bangumi/play/ss1')
+      service.parseUrl('https://v.qq.com/x/cover/abc/def.html')
     )
     await new Promise((resolve) => setTimeout(resolve, 0))
     release()
 
     expect(await pending).toMatchObject({
-      value: { indexedId: '2', season: { providerConfigId: 'bilibili' } },
+      value: { indexedId: '2', season: { providerConfigId: 'tencent' } },
     })
   })
 
@@ -176,5 +186,40 @@ describe('ProviderService.deleteUserManifest over real storage', () => {
     expect(await db.bookmark.count()).toBe(0)
     expect(await container.get(ProviderConfigService).getAll()).toEqual([])
     expect(await registry.getSource('mine:one')).toBeUndefined()
+  })
+})
+
+describe('ProviderService on extension update', () => {
+  it('deletes the bookmarks of Bilibili seasons and keeps the seasons and other bookmarks', async () => {
+    await seedProviders(dandanplay)
+    stubGlobalFetchUnreachable()
+    const container = createUpgradeContainer()
+    const seasons = container.get(SeasonService)
+    const db = container.get(DanmakuAnywhereDb)
+    const bili = await seasons.upsert(
+      makeSeasonInsert({ providerConfigId: 'bilibili', indexedId: 'b1' })
+    )
+    const ddp = await seasons.upsert(
+      makeSeasonInsert({ providerConfigId: 'dandanplay', indexedId: 'd1' })
+    )
+    for (const seasonId of [bili.id, ddp.id]) {
+      await db.bookmark.add({
+        seasonId,
+        episodes: [],
+        lastRefreshed: 0,
+        timeUpdated: 0,
+        version: 1,
+      })
+    }
+
+    container.get(ProviderService).setup()
+    await fakeBrowser.runtime.onInstalled.trigger({
+      reason: 'update',
+      previousVersion: '1.6.0',
+    })
+
+    const bookmarks = await container.get(BookmarkService).getAll()
+    expect(bookmarks.map((b) => b.seasonId)).toEqual([ddp.id])
+    expect(await db.season.get(bili.id)).toBeDefined()
   })
 })

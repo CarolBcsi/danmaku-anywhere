@@ -10,13 +10,13 @@ import {
   autoImportToProviderConfig,
   PROXY_DDP_BASE_URL,
 } from './constant'
+import { REMOVED_MANIFEST_IDS } from './removedSources'
 import { type ProviderConfig, providerConfigSchema } from './schema'
 
 // Names for built-ins migrated from storage older than the manifest catalog.
 // Fresh installs take the name from the manifest instead (see ProviderService).
 export const LEGACY_BUILTIN_NAMES: Record<string, string> = {
   [PROVIDER_TO_BUILTIN_ID[DanmakuSourceType.DanDanPlay]]: 'DanDanPlay',
-  [PROVIDER_TO_BUILTIN_ID[DanmakuSourceType.Bilibili]]: 'Bilibili',
   [PROVIDER_TO_BUILTIN_ID[DanmakuSourceType.Tencent]]: 'Tencent',
 }
 
@@ -25,11 +25,8 @@ export const defaultProviderConfigs: ProviderConfig[] =
     autoImportToProviderConfig(entry, LEGACY_BUILTIN_NAMES[entry.manifestId])
   )
 
-const [
-  builtInDanDanPlayProvider,
-  builtInBilibiliProvider,
-  builtInTencentProvider,
-] = defaultProviderConfigs
+const [builtInDanDanPlayProvider, builtInTencentProvider] =
+  defaultProviderConfigs
 
 // Drop undefined-valued keys so manifest configSchema defaults can apply.
 function pruneUndefined(obj: Record<string, unknown>): Record<string, unknown> {
@@ -82,25 +79,6 @@ export function migrateDanmakuSourcesToProviders(
               baseUrl: PROXY_DDP_BASE_URL,
               chConvert:
                 oldSources.dandanplay.chConvert ?? DanDanChConvert.None,
-            }),
-          }
-        },
-      })
-    )
-
-    providers.push(
-      runStep({
-        label: 'Bilibili provider',
-        fallback: builtInBilibiliProvider,
-        build: () => {
-          if (!oldSources.bilibili) {
-            return builtInBilibiliProvider
-          }
-          return {
-            ...builtInBilibiliProvider,
-            enabled: oldSources.bilibili.enabled ?? false,
-            configValues: pruneUndefined({
-              danmakuFormat: oldSources.bilibili.danmakuTypePreference,
             }),
           }
         },
@@ -398,4 +376,10 @@ export function migrateDropDeadProviderFields(
     }
     return rest
   })
+}
+
+export function dropRemovedProviders(data: ProviderConfig[]): ProviderConfig[] {
+  return data.filter(
+    (config) => !REMOVED_MANIFEST_IDS.includes(config.manifestId)
+  )
 }

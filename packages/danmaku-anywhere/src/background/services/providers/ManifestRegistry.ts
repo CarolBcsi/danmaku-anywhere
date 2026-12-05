@@ -13,6 +13,7 @@ import {
   type ManifestChange,
   publishDataChange,
 } from '@/common/messaging/dataChangeChannel'
+import { REMOVED_MANIFEST_IDS } from '@/common/options/providerConfig/removedSources'
 import type {
   IncompatibleManifestInfo,
   ManifestUpdate,
@@ -325,6 +326,12 @@ export class ManifestRegistry {
     this.runners.clear()
     this.incompatible.clear()
     const record = await this.store.getAll()
+    for (const id of REMOVED_MANIFEST_IDS) {
+      if (record[id] && record[id].kind !== 'user') {
+        await this.store.remove(id)
+        delete record[id]
+      }
+    }
     for (const [id, entry] of Object.entries(record)) {
       this.loadEntry(id, entry)
     }

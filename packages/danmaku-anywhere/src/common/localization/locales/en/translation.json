@@ -314,7 +314,7 @@
       "dragNDrop2": "Or click to select files"
     },
     "import": "Import Danmaku",
-    "importDesc": "When importing local danmaku, file names will be used as episode names. Supports .json, .xml, and .bin (Bilibili protobuf) files.",
+    "importDescription": "When importing local danmaku, file names will be used as episode names. Supports .json and .xml files.",
     "importError_one": "Failed to import {{count}} file",
     "importError_other": "Failed to import {{count}} files",
     "importFolder": "Import Danmaku Folder",
@@ -333,11 +333,11 @@
         "invalidScheme": "Only http and https URLs are supported.",
         "invalidUrl": "Not a valid URL.",
         "sizeLimitExceeded": "File is larger than the {{limit}} limit.",
-        "unsupportedExtension": "URL must point to a .json, .xml, .bin, or .zip file."
+        "unsupportedFileType": "URL must point to a .json, .xml, or .zip file."
       },
       "submit": "Fetch & Import",
       "title": "Import from URL",
-      "urlHelper": "Direct link to a .json, .xml, .bin, or .zip file",
+      "urlHelperText": "Direct link to a .json, .xml, or .zip file",
       "urlLabel": "URL"
     },
     "willImport_one": "Will import {{count}} file",

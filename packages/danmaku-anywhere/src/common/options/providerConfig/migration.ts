@@ -383,3 +383,45 @@ export function dropRemovedProviders(data: ProviderConfig[]): ProviderConfig[] {
     (config) => !REMOVED_MANIFEST_IDS.includes(config.manifestId)
   )
 }
+
+const MACCMS_MANIFEST_ID = 'maccms'
+
+// The built-in client resolved its fixed paths against the stored URL, so only
+// the origin ever reached the server.
+function urlOrigin(value: unknown): string | undefined {
+  if (typeof value !== 'string' || !URL.canParse(value.trim())) {
+    return undefined
+  }
+  const { origin } = new URL(value.trim())
+  return origin === 'null' ? undefined : origin
+}
+
+// A config without two usable URLs could never fetch anything, so it is dropped.
+// The rest arrive disabled: the manifest takes part in automatic matching, and
+// most stored configs still hold sample hosts that no longer resolve.
+export function migrateLegacyMacCms(data: ProviderConfig[]): ProviderConfig[] {
+  return data.flatMap((config) => {
+    if (config.manifestId !== LEGACY_MACCMS_ID) {
+      return [config]
+    }
+    const values = config.configValues ?? {}
+    const baseUrl = urlOrigin(values.danmakuBaseUrl)
+    const danmakuApiUrl = urlOrigin(values.danmuicuBaseUrl)
+    if (!baseUrl || !danmakuApiUrl) {
+      return []
+    }
+    const configValues = {
+      baseUrl,
+      danmakuApiUrl,
+      stripColor: values.stripColor === true,
+    }
+    return [
+      {
+        ...config,
+        manifestId: MACCMS_MANIFEST_ID,
+        enabled: false,
+        configValues,
+      },
+    ]
+  })
+}

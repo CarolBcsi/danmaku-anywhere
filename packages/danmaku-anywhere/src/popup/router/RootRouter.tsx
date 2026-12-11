@@ -3,7 +3,11 @@ import { RouterProvider } from 'react-router/dom'
 import { getStorageArea } from '@/common/storage/getStorageArea'
 import { isDetachedWindow } from '@/popup/utils/isDetachedWindow'
 import { getAncestorPaths } from './getAncestorPaths'
-import { hasExplicitRoute, resolveRestoreTarget } from './resolveRestoreTarget'
+import {
+  hasExplicitRoute,
+  type PersistedPopupRoute,
+  resolveRestoreTarget,
+} from './resolveRestoreTarget'
 import {
   INITIAL_HASH,
   POPUP_DEFAULT_ROUTE,
@@ -13,32 +17,29 @@ import {
 } from './router'
 
 // PUSH each ancestor of the persisted route on top of /mount so back walks
-// through them instead of dead-ending. openGate fires before the final
-// navigate (so its settled state persists) and again in finally (so
-// early-return paths still resume persistence).
+// through them instead of dead-ending. An aborted run leaves the gate to the
+// run that replaced it.
 async function restoreRoute(
   signal: AbortSignal,
   openGate: () => void
 ): Promise<void> {
-  const storage = getStorageArea('session')
   try {
-    const data = await storage.get(POPUP_ROUTE_STORAGE_KEY).catch(() => null)
+    const data = await getStorageArea('session')
+      .get(POPUP_ROUTE_STORAGE_KEY)
+      .catch(() => null)
     if (signal.aborted) {
       return
     }
     const target = resolveRestoreTarget(
       data?.[POPUP_ROUTE_STORAGE_KEY],
       routes,
-      POPUP_DEFAULT_ROUTE
+      POPUP_DEFAULT_ROUTE,
+      Date.now()
     )
-    if (target.kind === 'invalid') {
-      void storage.remove(POPUP_ROUTE_STORAGE_KEY).catch(() => undefined)
+    if (target === null) {
       return
     }
-    if (target.kind === 'none') {
-      return
-    }
-    const ancestors = getAncestorPaths(target.path, routes, POPUP_DEFAULT_ROUTE)
+    const ancestors = getAncestorPaths(target, routes, POPUP_DEFAULT_ROUTE)
     for (const ancestor of ancestors) {
       if (signal.aborted) {
         return
@@ -48,11 +49,24 @@ async function restoreRoute(
     if (signal.aborted) {
       return
     }
-    openGate()
-    await router.navigate(target.path)
+    await router.navigate(target)
   } finally {
-    openGate()
+    if (!signal.aborted) {
+      openGate()
+    }
   }
+}
+
+function persistCurrentRoute(): void {
+  const { pathname, search, hash } = router.state.location
+  const path = `${pathname}${search}${hash}`
+  if (path === '/') {
+    return
+  }
+  const value: PersistedPopupRoute = { path, lastSeenAt: Date.now() }
+  void getStorageArea('session')
+    .set({ [POPUP_ROUTE_STORAGE_KEY]: value })
+    .catch(() => undefined)
 }
 
 export const RootRouter = () => {
@@ -64,36 +78,43 @@ export const RootRouter = () => {
     if (isDetachedWindow()) {
       return
     }
-    return router.subscribe((state) => {
+    const unsubscribe = router.subscribe((state) => {
       if (!restored.current) {
         return
       }
       if (state.navigation.state !== 'idle') {
         return
       }
-      const { pathname, search, hash } = state.location
-      const path = `${pathname}${search}${hash}`
-      if (path === '/') {
-        return
-      }
-      void getStorageArea('session').set({
-        [POPUP_ROUTE_STORAGE_KEY]: path,
-      })
+      persistCurrentRoute()
     })
+    // A write started while the popup closes can be lost. The writes on
+    // navigation are the fallback, so a lost one only resets the popup sooner.
+    const onPageHide = () => {
+      if (restored.current) {
+        persistCurrentRoute()
+      }
+    }
+    window.addEventListener('pagehide', onPageHide)
+    return () => {
+      unsubscribe()
+      window.removeEventListener('pagehide', onPageHide)
+    }
   }, [])
 
   useEffect(() => {
     if (isDetachedWindow()) {
       return
     }
-    if (hasExplicitRoute(INITIAL_HASH)) {
+    function openGate() {
       restored.current = true
+      persistCurrentRoute()
+    }
+    if (hasExplicitRoute(INITIAL_HASH)) {
+      openGate()
       return
     }
     const ac = new AbortController()
-    void restoreRoute(ac.signal, () => {
-      restored.current = true
-    })
+    void restoreRoute(ac.signal, openGate)
     return () => {
       ac.abort()
     }

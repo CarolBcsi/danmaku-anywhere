@@ -259,6 +259,10 @@ export class DanmakuManagerService {
     this.updateOcclusion()
   }
 
+  previewOffset(offset: number) {
+    this.renderer.updateConfig({ offset })
+  }
+
   seek(time: number) {
     if (this.video) {
       this.video.currentTime = time
@@ -380,16 +384,6 @@ export class DanmakuManagerService {
 
   resize() {
     this.handleRectChange(this.rect, false)
-  }
-
-  stop() {
-    this.logger.debug('Stopping')
-
-    this.occlusionService.reset()
-    this.teardownObs()
-    this.videoNodeObs.stop()
-    this.debugOverlayService.unmount()
-    this.unmount()
   }
 
   private cleanupInjectedCss() {

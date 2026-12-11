@@ -11,6 +11,13 @@ export interface DanmakuDensityChartOptions {
   opacity?: number
 }
 
+type Selection<T extends d3.BaseType> = d3.Selection<
+  T,
+  unknown,
+  null,
+  undefined
+>
+
 export class DanmakuDensityChart {
   private readonly wrapper: HTMLElement
   private readonly clipId = `danmaku-density-clip-${Math.random().toString(36).slice(2)}`
@@ -21,26 +28,13 @@ export class DanmakuDensityChart {
     opacity: number
   }
 
-  private svg: d3.Selection<SVGSVGElement, unknown, null, undefined> | null =
-    null
-  private pathUnplayed: d3.Selection<
-    SVGPathElement,
-    unknown,
-    null,
-    undefined
-  > | null = null
-  private pathPlayed: d3.Selection<
-    SVGPathElement,
-    unknown,
-    null,
-    undefined
-  > | null = null
-  private clipRect: d3.Selection<
-    SVGRectElement,
-    unknown,
-    null,
-    undefined
-  > | null = null
+  private svg: Selection<SVGSVGElement> | null = null
+  private pathUnplayed: Selection<SVGPathElement> | null = null
+  private pathPlayed: Selection<SVGPathElement> | null = null
+  private clipRect: Selection<SVGRectElement> | null = null
+  private pathGhost: Selection<SVGPathElement> | null = null
+  private playhead: Selection<SVGLineElement> | null = null
+  private playheadLabel: HTMLDivElement | null = null
 
   private data: DensityPoint[] = []
   private duration = 0
@@ -62,6 +56,10 @@ export class DanmakuDensityChart {
     this.boundResize = this.redraw.bind(this)
   }
 
+  get node(): SVGSVGElement | null {
+    return this.svg?.node() ?? null
+  }
+
   setup() {
     if (this.svg) {
       return
@@ -75,14 +73,17 @@ export class DanmakuDensityChart {
       .attr('height', this.options.height)
       .attr('opacity', this.options.opacity)
 
-    const defs = svg.append('defs')
-    const clip = defs.append('clipPath').attr('id', this.clipId)
-    const clipRect = clip
+    const clipRect = svg
+      .append('defs')
+      .append('clipPath')
+      .attr('id', this.clipId)
       .append('rect')
       .attr('x', 0)
       .attr('y', 0)
       .attr('width', 0)
       .attr('height', this.options.height)
+
+    const pathGhost = svg.append('path').classed('da-density-ghost', true)
 
     const pathUnplayed = svg
       .append('g')
@@ -97,10 +98,22 @@ export class DanmakuDensityChart {
       .append('path')
       .attr('fill', this.options.colors.played)
 
+    const playhead = svg
+      .append('line')
+      .classed('da-density-playhead', true)
+      .attr('y1', 0)
+
+    const playheadLabel = document.createElement('div')
+    playheadLabel.className = 'da-density-playhead-label'
+    this.wrapper.appendChild(playheadLabel)
+
     this.svg = svg
+    this.playheadLabel = playheadLabel
+    this.pathGhost = pathGhost
     this.pathUnplayed = pathUnplayed
     this.pathPlayed = pathPlayed
     this.clipRect = clipRect
+    this.playhead = playhead
 
     window.addEventListener('resize', this.boundResize)
   }
@@ -108,45 +121,14 @@ export class DanmakuDensityChart {
   teardown() {
     window.removeEventListener('resize', this.boundResize)
     this.svg?.remove()
+    this.playheadLabel?.remove()
+    this.playheadLabel = null
     this.svg = null
+    this.pathGhost = null
     this.pathUnplayed = null
     this.pathPlayed = null
     this.clipRect = null
-  }
-
-  setOptions(options: DanmakuDensityChartOptions) {
-    const next = {
-      height: options.height ?? this.options.height,
-      colors: {
-        unplayed: options.colors?.unplayed ?? this.options.colors.unplayed,
-        played: options.colors?.played ?? this.options.colors.played,
-      },
-      opacity: options.opacity ?? this.options.opacity,
-    }
-    const heightChanged = next.height !== this.options.height
-    const colorsChanged =
-      next.colors.unplayed !== this.options.colors.unplayed ||
-      next.colors.played !== this.options.colors.played
-    const opacityChanged = next.opacity !== this.options.opacity
-
-    this.options = next
-
-    if (this.svg && heightChanged) {
-      this.svg.attr('height', this.options.height)
-      this.clipRect?.attr('height', this.options.height)
-      this.redraw()
-    }
-    if (colorsChanged) {
-      if (this.pathUnplayed) {
-        this.pathUnplayed.attr('fill', this.options.colors.unplayed)
-      }
-      if (this.pathPlayed) {
-        this.pathPlayed.attr('fill', this.options.colors.played)
-      }
-    }
-    if (this.svg && opacityChanged) {
-      this.svg.attr('opacity', this.options.opacity)
-    }
+    this.playhead = null
   }
 
   updateData(data: DensityPoint[], duration: number) {
@@ -157,23 +139,54 @@ export class DanmakuDensityChart {
 
   updateProgress(currentTime: number) {
     this.lastCurrentTime = currentTime
-    if (
-      !this.svg ||
-      !this.clipRect ||
-      !Number.isFinite(this.duration) ||
-      this.duration <= 0
-    ) {
+    if (!this.svg || !this.clipRect || !this.hasDuration()) {
       return
     }
-    const { width } = this.getSvgSize()
-    const playedRatio = Math.min(1, Math.max(0, currentTime / this.duration))
-    const clipWidth = Math.round(width * playedRatio)
-    this.clipRect.attr('width', clipWidth)
+    const x = this.timeToX(currentTime)
+    this.clipRect.attr('width', Math.round(x))
+    this.playhead?.attr('x1', x).attr('x2', x)
+    if (this.playheadLabel) {
+      const half = this.playheadLabel.offsetWidth / 2 + 4
+      const left = Math.min(Math.max(x, half), this.width() - half)
+      this.playheadLabel.style.left = `${left}px`
+      this.playheadLabel.style.bottom = `${this.options.height + 8}px`
+    }
   }
 
   setOffset(offsetSec: number) {
     this.offsetSec = offsetSec
     this.applyOffset()
+  }
+
+  /** Names the playhead; null hides the name. */
+  setPlayheadLabel(text: string | null) {
+    const label = this.playheadLabel
+    if (!label) {
+      return
+    }
+    if (text) {
+      label.textContent = text
+    }
+    label.classList.toggle('da-density-playhead-label-visible', !!text)
+    this.updateProgress(this.lastCurrentTime)
+  }
+
+  /**
+   * Raised: the chip is hovered or dragged, so the curve brightens
+   * and shows the playhead to make the link between the two visible.
+   */
+  setRaised(raised: boolean) {
+    this.svg?.classed('da-density-chart-raised', raised)
+  }
+
+  wiggle() {
+    const node = this.node
+    if (!node) {
+      return
+    }
+    node.classList.remove('da-density-chart-wiggle')
+    void node.getBoundingClientRect()
+    node.classList.add('da-density-chart-wiggle')
   }
 
   show() {
@@ -184,49 +197,54 @@ export class DanmakuDensityChart {
     this.svg?.classed('da-density-chart-visible', false)
   }
 
-  private getSvgSize(): { width: number; height: number } {
-    const width =
-      (this.svg?.node() as SVGSVGElement | null)?.clientWidth ||
-      this.wrapper.clientWidth
-
-    return { width, height: this.options.height }
+  width(): number {
+    return this.node?.clientWidth || this.wrapper.clientWidth
   }
 
   redraw() {
     if (!this.svg) {
       return
     }
-
-    this.svg.attr('height', this.options.height)
-    this.clipRect?.attr('height', this.options.height)
+    const height = this.options.height
+    this.svg.attr('height', height)
+    this.clipRect?.attr('height', height)
+    this.playhead?.attr('y2', height)
 
     if (!this.pathUnplayed || !this.pathPlayed) {
       return
     }
 
-    const { width } = this.getSvgSize()
-
     const d = buildDensityAreaPath(
       this.data,
-      width,
-      this.options.height,
+      this.width(),
+      height,
       this.duration
     )
-
     this.pathUnplayed.attr('d', d)
     this.pathPlayed.attr('d', d)
-    this.applyOffset()
+    this.pathGhost?.attr('d', d)
 
+    this.applyOffset()
     this.updateProgress(this.lastCurrentTime)
   }
 
+  private hasDuration() {
+    return Number.isFinite(this.duration) && this.duration > 0
+  }
+
+  private timeToX(time: number) {
+    const ratio = Math.min(1, Math.max(0, time / this.duration))
+    return this.width() * ratio
+  }
+
   private applyOffset() {
-    if (!Number.isFinite(this.duration) || this.duration <= 0) {
+    if (!this.hasDuration()) {
       return
     }
-    const { width } = this.getSvgSize()
-    const transform = `translate(${(this.offsetSec / this.duration) * width},0)`
+    const px = (this.offsetSec / this.duration) * this.width()
+    const transform = `translate(${px},0)`
     this.pathUnplayed?.attr('transform', transform)
     this.pathPlayed?.attr('transform', transform)
+    this.svg?.classed('da-density-chart-shifted', this.offsetSec !== 0)
   }
 }

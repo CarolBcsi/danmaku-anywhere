@@ -169,6 +169,21 @@ export class PlayerCommandHandler {
       this.manager.updateConfig(options)
       this.density.setOffset(options.offset)
     })
+    this.density.setOffsetHandlers({
+      preview: (offset) => {
+        this.manager.previewOffset(offset)
+      },
+      commit: (offset) => {
+        void this.danmakuOptions.update({ offset })
+      },
+      hideChip: () => {
+        void this.extensionOptions.get().then((options) =>
+          this.extensionOptions.update({
+            playerOptions: { ...options.playerOptions, showOffsetChip: false },
+          })
+        )
+      },
+    })
 
     this.extensionOptions.get().then((options) => {
       this.applyExtensionOptions(options)
@@ -192,6 +207,7 @@ export class PlayerCommandHandler {
     } else {
       this.density.disable()
     }
+    this.density.setChipEnabled(options.playerOptions.showOffsetChip)
     this.enableFullscreenInteraction =
       options.playerOptions.enableFullscreenInteraction
   }

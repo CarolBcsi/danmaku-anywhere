@@ -362,13 +362,34 @@ export class IntegrationPage {
     return this.page.locator(full)
   }
 
-  // The danmaku timeline at the bottom of the player and its density curve.
+  // The danmaku timeline at the bottom of the player, its density curve and
+  // the offset chip above it.
   densityChart(): Locator {
     return this.inPlayer('.da-density-chart')
   }
 
   densityCurve(): Locator {
-    return this.inPlayer('.da-density-chart path').first()
+    return this.inPlayer('.da-density-chart g path').first()
+  }
+
+  offsetChip(): Locator {
+    return this.inPlayer('[data-testid="danmaku-offset-chip"]')
+  }
+
+  offsetChipMoveHandle(): Locator {
+    return this.inPlayer('[data-testid="danmaku-offset-chip-move"]')
+  }
+
+  offsetChipMenuItem(name: string | RegExp): Locator {
+    return this.inPlayer(
+      '[data-testid="danmaku-offset-chip-menu"] [role="menuitem"] > span:first-child'
+    ).filter({ hasText: name })
+  }
+
+  offsetChipValue(): Locator {
+    return this.inPlayer(
+      '[data-testid="danmaku-offset-chip"] .da-offset-chip-value'
+    )
   }
 
   // The in-video info panel and its parts, inside the player shadow root.

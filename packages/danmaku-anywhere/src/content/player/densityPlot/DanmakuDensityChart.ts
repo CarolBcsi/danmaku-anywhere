@@ -45,6 +45,7 @@ export class DanmakuDensityChart {
   private data: DensityPoint[] = []
   private duration = 0
   private lastCurrentTime = 0
+  private offsetSec = 0
 
   private readonly boundResize: () => void
 
@@ -84,13 +85,17 @@ export class DanmakuDensityChart {
       .attr('height', this.options.height)
 
     const pathUnplayed = svg
+      .append('g')
       .append('path')
       .attr('fill', this.options.colors.unplayed)
 
+    // The clip sits on an untransformed group so it stays on the video
+    // timeline while the path inside slides with the offset.
     const pathPlayed = svg
+      .append('g')
+      .attr('clip-path', `url(#${this.clipId})`)
       .append('path')
       .attr('fill', this.options.colors.played)
-      .attr('clip-path', `url(#${this.clipId})`)
 
     this.svg = svg
     this.pathUnplayed = pathUnplayed
@@ -166,6 +171,11 @@ export class DanmakuDensityChart {
     this.clipRect.attr('width', clipWidth)
   }
 
+  setOffset(offsetSec: number) {
+    this.offsetSec = offsetSec
+    this.applyOffset()
+  }
+
   show() {
     this.svg?.classed('da-density-chart-visible', true)
   }
@@ -205,7 +215,18 @@ export class DanmakuDensityChart {
 
     this.pathUnplayed.attr('d', d)
     this.pathPlayed.attr('d', d)
+    this.applyOffset()
 
     this.updateProgress(this.lastCurrentTime)
+  }
+
+  private applyOffset() {
+    if (!Number.isFinite(this.duration) || this.duration <= 0) {
+      return
+    }
+    const { width } = this.getSvgSize()
+    const transform = `translate(${(this.offsetSec / this.duration) * width},0)`
+    this.pathUnplayed?.attr('transform', transform)
+    this.pathPlayed?.attr('transform', transform)
   }
 }

@@ -163,9 +163,11 @@ export class PlayerCommandHandler {
   private wireStorageEvents() {
     this.danmakuOptions.onChange((options) => {
       this.manager.updateConfig(options)
+      this.density.setOffset(options.offset)
     })
     this.danmakuOptions.get().then((options) => {
       this.manager.updateConfig(options)
+      this.density.setOffset(options.offset)
     })
 
     this.extensionOptions.get().then((options) => {

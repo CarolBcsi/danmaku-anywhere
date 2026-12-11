@@ -3,7 +3,10 @@ import { debounce } from '@mui/material'
 import { inject, injectable } from 'inversify'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
 import { DanmakuLayoutService } from '@/content/player/danmakuLayout/DanmakuLayoutService'
-import { computeDensityBins } from '@/content/player/densityPlot/computeDensityBins'
+import {
+  computeDensityBins,
+  densityBinSize,
+} from '@/content/player/densityPlot/computeDensityBins'
 import { DanmakuDensityChart } from '@/content/player/densityPlot/DanmakuDensityChart'
 import type { DensityPoint } from '@/content/player/densityPlot/types'
 import { PlayerIdleService } from '@/content/player/idle/PlayerIdleService'
@@ -19,8 +22,8 @@ export class DanmakuDensityService {
   private enabled = false
 
   private data: DensityPoint[] = []
-  private binSizeSec = 10
   private chartHeight = 28
+  private offsetMs = 0
 
   private resizeObserver: ResizeObserver | null = null
   private idleUnsubscribe: (() => void) | null = null
@@ -58,6 +61,7 @@ export class DanmakuDensityService {
     this.enabled = true
     this.logger.debug('Enabling density plot')
     this.chart.setup()
+    this.chart.setOffset(this.offsetMs / 1000)
     this.tryComputeAndRender()
     this.setupEventListeners()
   }
@@ -69,6 +73,11 @@ export class DanmakuDensityService {
     this.enabled = false
     this.logger.debug('Disabling density plot')
     this.cleanup()
+  }
+
+  setOffset(offsetMs: number) {
+    this.offsetMs = offsetMs
+    this.chart.setOffset(offsetMs / 1000)
   }
 
   setComments(comments: CommentEntity[]) {
@@ -132,7 +141,11 @@ export class DanmakuDensityService {
   }
 
   private computeBins(duration: number) {
-    this.data = computeDensityBins(this.comments, duration, this.binSizeSec)
+    this.data = computeDensityBins(
+      this.comments,
+      duration,
+      densityBinSize(duration)
+    )
   }
 
   private tryComputeAndRender() {

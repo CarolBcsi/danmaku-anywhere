@@ -352,6 +352,15 @@ export class IntegrationPage {
     return this.page.locator(full)
   }
 
+  // The danmaku timeline at the bottom of the player and its density curve.
+  densityChart(): Locator {
+    return this.inPlayer('.da-density-chart')
+  }
+
+  densityCurve(): Locator {
+    return this.inPlayer('.da-density-chart path').first()
+  }
+
   // The in-video info panel and its parts, inside the player shadow root.
   infoPanel(): Locator {
     return this.inPlayer('.da-ip')

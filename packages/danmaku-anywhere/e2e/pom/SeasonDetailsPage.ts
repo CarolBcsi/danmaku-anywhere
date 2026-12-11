@@ -10,6 +10,22 @@ const SELECTORS = {
 export class SeasonDetailsPage {
   constructor(private readonly page: Page) {}
 
+  emptyMessage(): Locator {
+    return this.page.getByTestId('episode-list-empty')
+  }
+
+  followButton(): Locator {
+    return this.page.getByRole('button', { name: uiText('bookmark.add') })
+  }
+
+  filterInput(): Locator {
+    return this.page.getByPlaceholder(uiText('searchPage.filterEpisodes'))
+  }
+
+  async filter(text: string): Promise<void> {
+    await this.filterInput().fill(text)
+  }
+
   episode(provider: string): Locator {
     return this.page.locator(SELECTORS.episodeForProvider(provider)).first()
   }

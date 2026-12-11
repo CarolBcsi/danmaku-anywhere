@@ -1,18 +1,10 @@
 import type { EpisodeMeta, WithSeason } from '@danmaku-anywhere/danmaku-model'
-import { Search } from '@mui/icons-material'
-import {
-  Chip,
-  InputAdornment,
-  Stack,
-  TextField,
-  Typography,
-} from '@mui/material'
 import { Suspense, useState } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
-import { useTranslation } from 'react-i18next'
 import { Navigate } from 'react-router'
 import { BookmarkToggleButton } from '@/common/bookmark/components/BookmarkToggleButton'
 import { BaseEpisodeListItem } from '@/common/components/EpisodeList/BaseEpisodeListItem'
+import { EpisodeFilterHeader } from '@/common/components/EpisodeList/EpisodeFilterHeader'
 import { EpisodeSearchList } from '@/common/components/EpisodeList/EpisodeSearchList'
 import type { RenderEpisodeData } from '@/common/components/EpisodeList/types'
 import { ErrorMessage } from '@/common/components/ErrorMessage'
@@ -20,6 +12,7 @@ import { ScrollBox } from '@/common/components/layout/ScrollBox'
 import { TabLayout } from '@/common/components/layout/TabLayout'
 import { TabToolbar } from '@/common/components/layout/TabToolbar'
 import { useFetchDanmakuWithToast } from '@/common/danmaku/queries/useFetchDanmaku'
+import { useSeasonHasNoEpisodes } from '@/common/danmaku/queries/useSearchEpisode'
 import { describeSourceError } from '@/common/providers/describeSourceError'
 import { useGoBack } from '@/popup/hooks/useGoBack'
 import { useStore } from '@/popup/store'
@@ -46,60 +39,26 @@ function SourceEpisodeItem({ data }: { data: RenderEpisodeData }) {
 }
 
 export const SeasonDetailsPage = () => {
-  const { t } = useTranslation()
   const { season, provider } = useStore.use.search()
   const goBack = useGoBack()
   const [filter, setFilter] = useState('')
+  const noEpisodes = useSeasonHasNoEpisodes(season?.id)
 
   if (!season || !provider) {
     return <Navigate to="/search" replace />
   }
 
-  const episodes = 'episodes' in season ? season.episodes : undefined
-  const episodeCount = Array.isArray(episodes) ? episodes.length : undefined
-
   return (
     <TabLayout>
       <TabToolbar title={season.title} showBackButton onGoBack={goBack}>
-        <BookmarkToggleButton season={season} />
+        {noEpisodes ? null : <BookmarkToggleButton season={season} />}
       </TabToolbar>
-      <Stack spacing={0.75} sx={{ px: 2, pb: 0.5, flexShrink: 0 }}>
-        <TextField
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          placeholder={t('searchPage.filterEpisodes', 'Filter episodes…')}
-          slotProps={{
-            input: {
-              startAdornment: (
-                <InputAdornment position="start" sx={{ mr: 0.5 }}>
-                  <Search sx={{ fontSize: 14, color: 'text.secondary' }} />
-                </InputAdornment>
-              ),
-              endAdornment:
-                typeof episodeCount === 'number' ? (
-                  <InputAdornment position="end">
-                    <Chip
-                      label={episodeCount}
-                      size="small"
-                      sx={{ height: 18, fontSize: 10 }}
-                    />
-                  </InputAdornment>
-                ) : undefined,
-            },
-          }}
-        />
-        <Typography
-          variant="caption"
-          sx={{
-            color: 'text.secondary',
-          }}
-        >
-          {t(
-            'searchPage.episodesHint',
-            'Tap an episode to download. Downloaded ones show in your library.'
-          )}
-        </Typography>
-      </Stack>
+      <EpisodeFilterHeader
+        season={season}
+        filter={filter}
+        onFilterChange={setFilter}
+        sx={{ px: 2, pb: 0.5, flexShrink: 0 }}
+      />
       <ScrollBox
         sx={{ overflow: 'auto', flex: 1, minHeight: 0, px: 1.25, pb: 1.5 }}
       >

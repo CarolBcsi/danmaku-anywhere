@@ -3,15 +3,18 @@ import type {
   Season,
   WithSeason,
 } from '@danmaku-anywhere/danmaku-model'
-import { Box, Skeleton, Stack } from '@mui/material'
+import { Box, Skeleton, Stack, Typography } from '@mui/material'
 import { useQuery } from '@tanstack/react-query'
 import { Fragment, Suspense, useMemo } from 'react'
 import { ErrorBoundary } from 'react-error-boundary'
+import { useTranslation } from 'react-i18next'
 import type { RenderEpisode } from '@/common/components/EpisodeList/types'
 import { ErrorMessage } from '@/common/components/ErrorMessage'
+import { SuspenseImage } from '@/common/components/image/SuspenseImage'
 import { useSearchEpisode } from '@/common/danmaku/queries/useSearchEpisode'
 import { episodeQueryKeys } from '@/common/queries/queryKeys'
 import { chromeRpcClient } from '@/common/rpcClient/background/client'
+import { IMAGE_ASSETS } from '@/images/ImageAssets'
 
 interface NormalSeasonListItemProps {
   season: Season
@@ -41,6 +44,39 @@ function FallbackEpisodeList() {
   )
 }
 
+function NoEpisodes() {
+  const { t } = useTranslation()
+
+  return (
+    <Stack
+      spacing={0.5}
+      sx={{
+        height: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        textAlign: 'center',
+        px: 3,
+        pb: 8,
+      }}
+    >
+      <ErrorBoundary fallback={null}>
+        <Suspense fallback={null}>
+          <SuspenseImage src={IMAGE_ASSETS.Empty} width={120} height={120} />
+        </Suspense>
+      </ErrorBoundary>
+      <Typography variant="subtitle2" data-testid="episode-list-empty">
+        {t('searchPage.noEpisodes', 'No episodes')}
+      </Typography>
+      <Typography variant="caption" sx={{ color: 'text.secondary' }}>
+        {t(
+          'searchPage.noEpisodesDetail',
+          'This source has none for this title. The site may have taken it down.'
+        )}
+      </Typography>
+    </Stack>
+  )
+}
+
 function matchesFilter(title: string, filter?: string): boolean {
   if (!filter) {
     return true
@@ -53,6 +89,7 @@ function EpisodeListInner({
   renderEpisode,
   filter,
 }: NormalSeasonListItemProps) {
+  const { t } = useTranslation()
   const { data: episodes } = useSearchEpisode(season.id)
 
   const danmakuQuery = useQuery({
@@ -75,6 +112,22 @@ function EpisodeListInner({
     }
     return map
   }, [danmakuQuery.data])
+
+  if (episodes.length === 0) {
+    return <NoEpisodes />
+  }
+
+  if (!episodes.some((episode) => matchesFilter(episode.title, filter))) {
+    return (
+      <Typography
+        variant="body2"
+        data-testid="episode-list-empty"
+        sx={{ color: 'text.secondary', textAlign: 'center', py: 3 }}
+      >
+        {t('searchPage.noMatchingEpisodes', 'No episodes match')}
+      </Typography>
+    )
+  }
 
   return (
     <Stack spacing={0.25}>

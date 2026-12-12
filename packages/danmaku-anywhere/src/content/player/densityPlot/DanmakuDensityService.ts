@@ -8,9 +8,8 @@ import { DanmakuLayoutService } from '@/content/player/danmakuLayout/DanmakuLayo
 import { AlignmentStrip } from '@/content/player/densityPlot/AlignmentStrip'
 import {
   type ChipPosition,
-  clampChipBottom,
-  DEFAULT_CHIP_POSITION,
   dropChip,
+  resolveChipPosition,
 } from '@/content/player/densityPlot/chipPosition'
 import {
   computeDensityBins,
@@ -32,9 +31,19 @@ import { PlayerIdleService } from '@/content/player/idle/PlayerIdleService'
 import { VideoEventService } from '@/content/player/videoEvent/VideoEventService'
 
 const HINT_MS = 4500
+// The alignment strip is about half this tall, and the chip opens it in place.
+const MIN_PLAYER_WIDTH = 360
+const MIN_PLAYER_HEIGHT = 240
+
+function altKeyName() {
+  return /Mac|iPhone|iPad/.test(navigator.userAgent) ? 'Option' : 'Alt'
+}
 
 export interface DensityOffsetHandlers {
+  /** The danmaku on screen follow `preview` from here until `endScrub`. */
+  beginScrub: () => void
   preview: (offsetMs: number) => void
+  endScrub: (offsetMs: number) => void
   commit: (offsetMs: number) => void
   hideChip: () => void
 }
@@ -55,7 +64,7 @@ export class DanmakuDensityService {
   private chipEnabled = true
   private menuOpen = false
   private readonly chipStore = new OffsetChipStore(location.hostname)
-  private chipPosition: ChipPosition = DEFAULT_CHIP_POSITION
+  private savedChipPosition: ChipPosition | null = null
   private hovering = false
   private dragging: DragMode | null = null
   private hintChecked = false
@@ -104,6 +113,8 @@ export class DanmakuDensityService {
         getOffset: () => this.offsetMs,
         preview: (offsetMs) => this.previewOffset(offsetMs),
         commit: (offsetMs) => this.offsetHandlers?.commit(offsetMs),
+        beginDrag: () => this.offsetHandlers?.beginScrub(),
+        endDrag: (offsetMs) => this.offsetHandlers?.endScrub(offsetMs),
         close: () => {
           this.syncVisibility()
         },
@@ -117,10 +128,10 @@ export class DanmakuDensityService {
         formatOffset: (offsetMs) => this.chipText(offsetMs),
       }
     )
-    this.chip.syncHandle.addEventListener('pointerenter', () => {
+    this.chip.syncHandle.addEventListener('pointerenter', (event) => {
       this.hovering = true
       this.syncRaised()
-      if (!this.dragging && !this.menuOpen) {
+      if (!this.dragging && !this.menuOpen && event.pointerType === 'mouse') {
         this.chip.flash(
           i18n.t(
             'densityPlot.chipSyncTip',
@@ -134,10 +145,13 @@ export class DanmakuDensityService {
       this.hovering = false
       this.syncRaised()
     })
-    this.chip.moveHandle.addEventListener('pointerenter', () => {
-      if (!this.dragging && !this.menuOpen) {
+    this.chip.moveHandle.addEventListener('pointerenter', (event) => {
+      if (!this.dragging && !this.menuOpen && event.pointerType === 'mouse') {
         this.chip.flash(
-          i18n.t('densityPlot.chipMoveTip', 'Drag to move the control'),
+          i18n.t(
+            'densityPlot.chipMoveTip',
+            'Drag to move · Right-click to reset or hide'
+          ),
           2500
         )
       }
@@ -237,12 +251,25 @@ export class DanmakuDensityService {
     } else {
       this.chart.hide()
     }
-    this.chip.setVisible(
-      visible && !this.strip.isOpen() && this.data.length > 0
-    )
-    if (visible && this.data.length > 0) {
+    const fits = this.playerFits()
+    if (!fits) {
+      this.menu.close()
+      this.strip.close()
+    }
+    const chipVisible =
+      visible && fits && !this.strip.isOpen() && this.data.length > 0
+    this.chip.setVisible(chipVisible)
+    if (chipVisible && !this.dragging) {
+      this.applyChipPosition()
+    }
+    if (chipVisible) {
       void this.maybeShowHint()
     }
+  }
+
+  private playerFits() {
+    const { clientWidth, clientHeight } = this.layoutService.uiLayer
+    return clientWidth >= MIN_PLAYER_WIDTH && clientHeight >= MIN_PLAYER_HEIGHT
   }
 
   private syncRaised() {
@@ -255,7 +282,7 @@ export class DanmakuDensityService {
 
   private mountChip() {
     this.chip.mount()
-    this.chip.setPosition(this.chipPosition)
+    this.applyChipPosition()
     this.updateChipLabel()
     this.chip.setTitles(
       i18n.t('densityPlot.chipMoveAria', 'Move the time offset control'),
@@ -272,24 +299,18 @@ export class DanmakuDensityService {
       },
       isMoveHandle: (target) =>
         target instanceof Node && this.chip.moveHandle.contains(target),
-      setDragging: (mode) => {
-        this.dragging = mode
-        if (mode === 'move') {
-          this.hovering = false
-        }
-        this.chip.setDragging(mode)
-        this.syncRaised()
-        this.syncVisibility()
-      },
+      setDragging: (mode, pointerType) => this.setDragging(mode, pointerType),
+      setFine: (fine) => this.showDragHint(fine),
       pull: (dx) => this.chip.pull(dx),
       moveChip: (clientX, clientY) => {
         const { x, y, position } = this.pointerToChip(clientX, clientY)
         this.chip.moveTo(x, y, position)
       },
       dropChip: (clientX, clientY) => {
-        this.chipPosition = this.pointerToChip(clientX, clientY).position
-        this.chip.dropAt(this.chipPosition)
-        void this.chipStore.savePosition(this.chipPosition)
+        const position = this.pointerToChip(clientX, clientY).position
+        this.savedChipPosition = position
+        this.chip.dropAt(position)
+        void this.chipStore.savePosition(position)
       },
       openMenu: (clientX, clientY) => this.openMenu(clientX, clientY),
       tap: (pointerType) => {
@@ -299,9 +320,42 @@ export class DanmakuDensityService {
       },
     })
     void this.chipStore.position().then((position) => {
-      this.chipPosition = position
+      this.savedChipPosition = position
       this.applyChipPosition()
     })
+  }
+
+  private setDragging(mode: DragMode | null, pointerType: string) {
+    const previous = this.dragging
+    this.dragging = mode
+    if (mode === 'move') {
+      this.hovering = false
+    }
+    if (mode === 'sync') {
+      this.offsetHandlers?.beginScrub()
+      if (pointerType === 'mouse') {
+        this.showDragHint(false)
+      }
+    }
+    if (previous === 'sync' && mode === null) {
+      this.offsetHandlers?.endScrub(this.offsetMs)
+      this.chip.hideBubble()
+    }
+    this.chip.setDragging(mode)
+    this.syncRaised()
+    this.syncVisibility()
+  }
+
+  private showDragHint(fine: boolean) {
+    if (fine) {
+      this.chip.showBubble(i18n.t('densityPlot.chipFine', 'Fine adjustment'))
+      return
+    }
+    this.chip.showBubble(
+      i18n.t('densityPlot.chipFineHint', 'Hold {{key}} for fine adjustment', {
+        key: altKeyName(),
+      })
+    )
   }
 
   private pointerToChip(clientX: number, clientY: number) {
@@ -323,7 +377,7 @@ export class DanmakuDensityService {
     const items: OffsetChipMenuItem[] = [
       {
         label: i18n.t('densityPlot.menuHide', 'Hide this control'),
-        detail: i18n.t(
+        title: i18n.t(
           'densityPlot.menuHideDetail',
           'Turn it back on in Player Settings'
         ),
@@ -332,7 +386,7 @@ export class DanmakuDensityService {
     ]
     if (this.offsetMs !== 0) {
       items.unshift({
-        label: i18n.t('densityPlot.menuReset', 'Reset time offset'),
+        label: i18n.t('densityPlot.menuReset', 'Reset offset'),
         detail: formatOffset(this.offsetMs),
         onSelect: () => {
           this.previewOffset(0)
@@ -353,7 +407,7 @@ export class DanmakuDensityService {
     }
     this.chip.hideBubble()
     this.strip.open(
-      this.chipPosition.bottom,
+      this.chipPosition().bottom,
       this.stripData(video.duration),
       video.duration,
       video.currentTime
@@ -373,17 +427,16 @@ export class DanmakuDensityService {
     this.chip.unmount()
   }
 
+  private chipPosition() {
+    return resolveChipPosition(
+      this.savedChipPosition,
+      this.layoutService.uiLayer.clientHeight,
+      this.chip.node.offsetHeight
+    )
+  }
+
   private applyChipPosition() {
-    const height = this.layoutService.uiLayer.clientHeight
-    const chipHeight = this.chip.node.offsetHeight
-    if (height <= 0 || chipHeight <= 0) {
-      this.chip.setPosition(this.chipPosition)
-      return
-    }
-    this.chip.setPosition({
-      ...this.chipPosition,
-      bottom: clampChipBottom(this.chipPosition.bottom, height, chipHeight),
-    })
+    this.chip.setPosition(this.chipPosition())
   }
 
   private chipText(offsetMs: number) {
@@ -412,13 +465,17 @@ export class DanmakuDensityService {
       return
     }
     this.chart.wiggle()
-    this.chip.flash(
-      i18n.t(
-        'densityPlot.chipHint',
-        'Drag sideways to line the danmaku up with the video'
-      ),
-      HINT_MS
-    )
+    const touch = window.matchMedia('(pointer: coarse)').matches
+    const hint = touch
+      ? i18n.t(
+          'densityPlot.chipHintTouch',
+          'Tap to line up the danmaku · Press and hold to hide'
+        )
+      : i18n.t(
+          'densityPlot.chipHint',
+          'Drag sideways to line up the danmaku · Right-click to hide'
+        )
+    this.chip.flash(hint, HINT_MS)
     void this.chipStore.markHintSeen()
   }
 
@@ -526,5 +583,6 @@ export class DanmakuDensityService {
     this.chart.redraw()
     this.strip.render()
     this.applyChipPosition()
+    this.syncVisibility()
   }
 }

@@ -1,0 +1,26 @@
+import type {
+  ContextMenuClickListener,
+  ContextMenusApi,
+} from '@/common/platform/ContextMenusApi'
+import { createFakeEvent, type FakeEvent } from '@/standalone/fakeEvent'
+
+export interface FakeContextMenusApi extends ContextMenusApi {
+  onClicked: FakeEvent<ContextMenuClickListener>
+}
+
+export function createFakeContextMenusApi(): FakeContextMenusApi {
+  const items = new Map<string | number, chrome.contextMenus.CreateProperties>()
+  return {
+    create: (createProperties) => {
+      const id = createProperties.id ?? items.size + 1
+      items.set(id, createProperties)
+      return id
+    },
+    remove: async (menuItemId) => {
+      if (!items.delete(menuItemId)) {
+        throw new Error(`Cannot find menu item with id ${menuItemId}`)
+      }
+    },
+    onClicked: createFakeEvent(),
+  }
+}

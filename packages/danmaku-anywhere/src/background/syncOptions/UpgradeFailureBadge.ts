@@ -6,6 +6,7 @@ import {
   UPGRADE_RUN_KEY,
   type UpgradeRun,
 } from '@/common/options/upgrade/upgradeRun'
+import { type ActionApi, ActionApiSymbol } from '@/common/platform/ActionApi'
 import { type TabsApi, TabsApiSymbol } from '@/common/platform/TabsApi'
 import { ExtStorageService } from '@/common/storage/ExtStorageService'
 
@@ -22,7 +23,10 @@ export class UpgradeFailureBadge {
   private showing = false
   private staleTimer?: ReturnType<typeof setTimeout>
 
-  constructor(@inject(TabsApiSymbol) private tabs: TabsApi) {}
+  constructor(
+    @inject(TabsApiSymbol) private tabs: TabsApi,
+    @inject(ActionApiSymbol) private readonly action: ActionApi
+  ) {}
 
   setup() {
     let changes = 0
@@ -62,24 +66,24 @@ export class UpgradeFailureBadge {
     const wasShowing = this.showing
     this.showing = failed
     if (failed) {
-      await chrome.action.setBadgeBackgroundColor({ color: '#d32f2f' })
+      await this.action.setBadgeBackgroundColor({ color: '#d32f2f' })
       await this.setText(BADGE_TEXT)
     } else if (wasShowing) {
       await this.setText('')
     } else {
-      await chrome.action.setBadgeText({ text: '' })
+      await this.action.setBadgeText({ text: '' })
     }
   }
 
   private async setText(text: string) {
-    await chrome.action.setBadgeText({ text })
+    await this.action.setBadgeText({ text })
     const tabs = await this.tabs.query({})
     await Promise.all(
       tabs.map((tab) => {
         if (tab.id === undefined) {
           return undefined
         }
-        return chrome.action.setBadgeText({ text, tabId: tab.id })
+        return this.action.setBadgeText({ text, tabId: tab.id })
       })
     )
   }

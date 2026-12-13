@@ -20,6 +20,7 @@ import {
   IS_DA_PROD,
   isDaEnv,
 } from '@/common/constants'
+import { platform } from '@/common/platform/platform'
 import { type TabsApi, TabsApiSymbol } from '@/common/platform/TabsApi'
 import { attachDevApi } from '@/devApi'
 import { setLogService } from './backgroundLogger'
@@ -39,7 +40,7 @@ container.get(MountConfigTabReloader).setup()
 container.get(MissedInjectionRecoveryService).setup()
 container.get(RpcManager).setup()
 container.get(NetRequestManager).setup()
-setupCookieReplay()
+setupCookieReplay(platform.webRequest)
 container.get(AlarmManager).setup()
 container.get(BuildSwapReloader).setup()
 container.get(PortsManager).setup()
@@ -48,14 +49,14 @@ container.get(ProviderService).setup()
 
 setLogService(container.get(LogService))
 
-chrome.runtime.getPlatformInfo().then((platformInfo) => {
+platform.runtime.getPlatformInfo().then((platformInfo) => {
   if (platformInfo.os === 'android') {
     return
   }
   container.get<ContextMenuManager>(ContextMenuManager).setup()
 })
 
-chrome.runtime.onInstalled.addListener((details) => {
+platform.runtime.onInstalled.addListener((details) => {
   if (details.reason === 'install' && !isDaEnv('dev', 'e2e')) {
     void container.get<TabsApi>(TabsApiSymbol).create({
       url: 'https://docs.danmaku.weeblify.app/getting-started#首次使用',

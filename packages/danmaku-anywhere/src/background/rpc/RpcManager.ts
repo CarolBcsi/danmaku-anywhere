@@ -36,10 +36,19 @@ import { ProviderConfigService } from '@/common/options/providerConfig/service'
 import { OptionsUpgradeService } from '@/common/options/upgrade/OptionsUpgradeService'
 import { type AlarmsApi, AlarmsApiSymbol } from '@/common/platform/AlarmsApi'
 import {
+  type ExtensionRuntimeApi,
+  ExtensionRuntimeApiSymbol,
+} from '@/common/platform/ExtensionRuntimeApi'
+import {
+  type FontSettingsApi,
+  FontSettingsApiSymbol,
+} from '@/common/platform/FontSettingsApi'
+import {
   type NetRequestApi,
   NetRequestApiSymbol,
 } from '@/common/platform/NetRequestApi'
 import { type TabsApi, TabsApiSymbol } from '@/common/platform/TabsApi'
+import { type WindowsApi, WindowsApiSymbol } from '@/common/platform/WindowsApi'
 import type { RPCServerHandlers } from '@/common/rpc/server'
 import { createRpcServer } from '@/common/rpc/server'
 import { buildDetachedPopupUrl, findTargetTab } from '@/common/rpc/targetTab'
@@ -101,7 +110,12 @@ export class RpcManager {
     private sourceCapabilities: SourceCapabilityService,
     @inject(TabsApiSymbol) private tabs: TabsApi,
     @inject(AlarmsApiSymbol) private alarms: AlarmsApi,
-    @inject(NetRequestApiSymbol) private netRequest: NetRequestApi
+    @inject(NetRequestApiSymbol) private netRequest: NetRequestApi,
+    @inject(ExtensionRuntimeApiSymbol)
+    private readonly runtime: ExtensionRuntimeApi,
+    @inject(FontSettingsApiSymbol)
+    private readonly fontSettings: FontSettingsApi,
+    @inject(WindowsApiSymbol) private readonly windows: WindowsApi
   ) {
     this.logger = logger.sub('[RpcManager]')
   }
@@ -296,7 +310,7 @@ export class RpcManager {
         return result
       },
       getExtensionManifest: async () => {
-        return chrome.runtime.getManifest() as chrome.runtime.ManifestV3
+        return this.runtime.getManifest() as chrome.runtime.ManifestV3
       },
       getAlarm: async (name) => {
         return (await this.alarms.get(name)) ?? null
@@ -315,7 +329,7 @@ export class RpcManager {
         return this.debugFileService.upload()
       },
       getActiveTabUrl: async (input) => {
-        const tab = await findTargetTab(input?.tabId)
+        const tab = await findTargetTab(this.tabs, input?.tabId)
         return tab?.url ?? null
       },
       mountConfigGetAll: async () => {
@@ -331,10 +345,10 @@ export class RpcManager {
         return this.aiService.testConnection(config)
       },
       getFontList: async () => {
-        return chrome.fontSettings.getFontList()
+        return this.fontSettings.getFontList()
       },
       getPlatformInfo: async () => {
-        return chrome.runtime.getPlatformInfo()
+        return this.runtime.getPlatformInfo()
       },
       fetchImage: async ({ src }) => {
         return this.imageCacheService.get(src)
@@ -349,17 +363,17 @@ export class RpcManager {
         if (sender.tab?.id === undefined) {
           throw new RpcException('No tab id found')
         }
-        return setRequestHeaderRule(rule, sender.tab.id)
+        return setRequestHeaderRule(this.netRequest, rule, sender.tab.id)
       },
       removeHeaders: async ({ ruleId }, sender) => {
         if (sender.tab?.id === undefined) {
           throw new RpcException('No tab id found')
         }
-        await removeRequestHeaderRule(ruleId, sender.tab.id)
+        await removeRequestHeaderRule(this.netRequest, ruleId, sender.tab.id)
       },
       openPopupInNewWindow: async ({ path, tabId, width, height }) => {
-        void chrome.windows.create({
-          url: buildDetachedPopupUrl(path, tabId),
+        void this.windows.create({
+          url: buildDetachedPopupUrl(this.runtime, path, tabId),
           type: 'popup',
           width: width ?? 550,
           height: height ?? 650,
@@ -367,7 +381,7 @@ export class RpcManager {
       },
       openPopupInNewTab: async ({ path, tabId }) => {
         void this.tabs.create({
-          url: buildDetachedPopupUrl(path, tabId),
+          url: buildDetachedPopupUrl(this.runtime, path, tabId),
         })
       },
       providerConfigDelete: async (id, sender) => {
@@ -534,9 +548,9 @@ export class RpcManager {
       }
     )
 
-    rpcServer.listen(chrome.runtime.onMessage)
-    rpcRelay.listen(chrome.runtime.onMessage)
+    rpcServer.listen(this.runtime.onMessage)
+    rpcRelay.listen(this.runtime.onMessage)
 
-    externalRpcServer.listen(chrome.runtime.onMessageExternal)
+    externalRpcServer.listen(this.runtime.onMessageExternal)
   }
 }

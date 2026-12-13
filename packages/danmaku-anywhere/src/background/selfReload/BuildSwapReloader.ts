@@ -3,6 +3,14 @@ import { alarmKeys } from '@/common/alarms/constants'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
 import { type AlarmsApi, AlarmsApiSymbol } from '@/common/platform/AlarmsApi'
 import {
+  type ExtensionRuntimeApi,
+  ExtensionRuntimeApiSymbol,
+} from '@/common/platform/ExtensionRuntimeApi'
+import {
+  type ManagementApi,
+  ManagementApiSymbol,
+} from '@/common/platform/ManagementApi'
+import {
   type ScriptingApi,
   ScriptingApiSymbol,
 } from '@/common/platform/ScriptingApi'
@@ -17,9 +25,11 @@ interface LoadedBuild {
   tag: string | null
 }
 
-async function readMarkerTag(): Promise<string | null> {
+async function readMarkerTag(
+  runtime: ExtensionRuntimeApi
+): Promise<string | null> {
   try {
-    const response = await fetch(chrome.runtime.getURL(MARKER_FILE), {
+    const response = await fetch(runtime.getURL(MARKER_FILE), {
       cache: 'no-store',
     })
     const marker: unknown = await response.json()
@@ -54,7 +64,10 @@ export class BuildSwapReloader {
     @inject(AlarmsApiSymbol) private alarms: AlarmsApi,
     @inject(TabsApiSymbol) private tabs: TabsApi,
     @inject(ScriptingApiSymbol) private scripting: ScriptingApi,
-    @inject(LoggerSymbol) logger: ILogger
+    @inject(LoggerSymbol) logger: ILogger,
+    @inject(ExtensionRuntimeApiSymbol)
+    private readonly runtime: ExtensionRuntimeApi,
+    @inject(ManagementApiSymbol) private readonly management: ManagementApi
   ) {
     this.logger = logger.sub('[BuildSwapReloader]')
   }
@@ -65,13 +78,13 @@ export class BuildSwapReloader {
   }
 
   private async start() {
-    const { installType } = await chrome.management.getSelf()
+    const { installType } = await this.management.getSelf()
     if (installType !== 'development') {
       return
     }
 
     if (!(await this.loaded.read())) {
-      await this.loaded.set({ tag: await readMarkerTag() })
+      await this.loaded.set({ tag: await readMarkerTag(this.runtime) })
     }
 
     if (!(await this.alarms.get(alarmKeys.CHECK_BUILD_SWAP))) {
@@ -89,7 +102,7 @@ export class BuildSwapReloader {
     if (!loaded) {
       return
     }
-    const tag = await readMarkerTag()
+    const tag = await readMarkerTag(this.runtime)
     if (tag === null || tag === loaded.tag) {
       return
     }
@@ -97,6 +110,6 @@ export class BuildSwapReloader {
       return
     }
     this.logger.info(`Build changed from ${loaded.tag} to ${tag}, reloading`)
-    chrome.runtime.reload()
+    this.runtime.reload()
   }
 }

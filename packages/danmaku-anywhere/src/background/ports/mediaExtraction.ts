@@ -1,8 +1,15 @@
-import { extractMedia } from '@danmaku-anywhere/web-scraper'
+import {
+  extractMedia,
+  type ScraperBrowser,
+} from '@danmaku-anywhere/web-scraper'
+import type { ExtensionRuntimeApi } from '@/common/platform/ExtensionRuntimeApi'
 import { portNames } from '@/common/ports/portNames'
 
-export function setupExtractMedia() {
-  chrome.runtime.onConnect.addListener((port) => {
+export function setupExtractMedia(
+  runtime: ExtensionRuntimeApi,
+  browser: ScraperBrowser
+) {
+  runtime.onConnect.addListener((port) => {
     if (port.name !== portNames.extractMedia) {
       return
     }
@@ -27,7 +34,7 @@ export function setupExtractMedia() {
       const { url } = message.data
 
       try {
-        const c = await extractMedia(url, {
+        const c = await extractMedia(browser, url, {
           onMediaFound: (mediaInfo) => {
             port.postMessage({
               action: 'extractMedia',

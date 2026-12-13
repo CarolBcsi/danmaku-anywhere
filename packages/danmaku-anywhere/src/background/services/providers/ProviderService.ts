@@ -26,6 +26,10 @@ import { localizeLegacyBuiltinNames } from '@/common/options/providerConfig/loca
 import { REMOVED_MANIFEST_IDS } from '@/common/options/providerConfig/removedSources'
 import type { ProviderConfig } from '@/common/options/providerConfig/schema'
 import { ProviderConfigService } from '@/common/options/providerConfig/service'
+import {
+  type ExtensionRuntimeApi,
+  ExtensionRuntimeApiSymbol,
+} from '@/common/platform/ExtensionRuntimeApi'
 import { resolveSeasonConfig } from '@/common/providers/resolveSeasonConfig'
 import { SourceError } from '@/common/providers/SourceError'
 import type {
@@ -75,7 +79,9 @@ export class ProviderService {
     @inject(ExtensionOptionsService)
     private extensionOptions: ExtensionOptionsService,
     @inject(SourceCapabilityService)
-    private sourceCapabilities: SourceCapabilityService
+    private sourceCapabilities: SourceCapabilityService,
+    @inject(ExtensionRuntimeApiSymbol)
+    private readonly runtime: ExtensionRuntimeApi
   ) {
     invariant(
       isServiceWorker(),
@@ -317,7 +323,7 @@ export class ProviderService {
   }
 
   setup(): void {
-    chrome.runtime.onInstalled.addListener((details) => {
+    this.runtime.onInstalled.addListener((details) => {
       return this.onInstalled(details.reason).catch((e) => {
         this.logger.error('Install handling failed:', e)
       })

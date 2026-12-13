@@ -3,6 +3,10 @@ import { type ILogger, LoggerSymbol } from '@/common/Logger'
 import type { MountConfig } from '@/common/options/mountConfig/schema'
 import { MountConfigService } from '@/common/options/mountConfig/service'
 import {
+  type ExtensionRuntimeApi,
+  ExtensionRuntimeApiSymbol,
+} from '@/common/platform/ExtensionRuntimeApi'
+import {
   type ScriptingApi,
   ScriptingApiSymbol,
 } from '@/common/platform/ScriptingApi'
@@ -48,16 +52,18 @@ export class ScriptingManager {
     @inject(MountConfigService)
     private mountConfigService: MountConfigService,
     @inject(ScriptingApiSymbol) private scripting: ScriptingApi,
-    @inject(LoggerSymbol) logger: ILogger
+    @inject(LoggerSymbol) logger: ILogger,
+    @inject(ExtensionRuntimeApiSymbol)
+    private readonly runtime: ExtensionRuntimeApi
   ) {
     this.logger = logger.sub('[ScriptingManager]')
   }
 
   setup() {
-    chrome.runtime.onStartup.addListener(() => this.syncFromStoredConfigs())
+    this.runtime.onStartup.addListener(() => this.syncFromStoredConfigs())
     // An update can add scripts to the managed set, and existing installs
     // would otherwise only pick them up on the next browser start.
-    chrome.runtime.onInstalled.addListener(() => this.syncFromStoredConfigs())
+    this.runtime.onInstalled.addListener(() => this.syncFromStoredConfigs())
 
     this.mountConfigService.options.onChange(async (configs) => {
       if (!configs) {

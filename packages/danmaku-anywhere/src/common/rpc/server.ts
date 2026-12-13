@@ -2,6 +2,10 @@ import { type ILogger, Logger } from '../Logger'
 import { serializeError } from '../utils/serializeError'
 
 import type {
+  RuntimeMessageEvent,
+  RuntimeMessageListener,
+} from '@/common/platform/ExtensionRuntimeApi'
+import type {
   AnyRPCDef,
   RpcContext,
   RpcOptions,
@@ -33,9 +37,7 @@ interface CreateRpcServerOptions<TContext extends RpcContext> {
 
 class RpcServer<TRecords extends RPCRecord> {
   private baseContext: RpcContext
-  private readonly listener: Parameters<
-    typeof chrome.runtime.onMessage.addListener
-  >[number]
+  private readonly listener: RuntimeMessageListener
 
   constructor(
     private readonly handlers: RPCServerHandlers<TRecords>,
@@ -62,11 +64,11 @@ class RpcServer<TRecords extends RPCRecord> {
     }
   }
 
-  listen(messageEvent: typeof chrome.runtime.onMessage) {
+  listen(messageEvent: RuntimeMessageEvent) {
     messageEvent.addListener(this.listener)
   }
 
-  unlisten(messageEvent: typeof chrome.runtime.onMessage) {
+  unlisten(messageEvent: RuntimeMessageEvent) {
     messageEvent.removeListener(this.listener)
   }
 

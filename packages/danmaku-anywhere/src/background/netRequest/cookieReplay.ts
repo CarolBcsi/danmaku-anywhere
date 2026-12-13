@@ -59,22 +59,40 @@ function parseSetCookie(line: string): ParsedSetCookie | null {
 
 // Chrome hides Set-Cookie unless 'extraHeaders' is requested. Firefox always
 // exposes it and throws on the unknown enum value.
-function extraInfoSpec(): `${chrome.webRequest.OnHeadersReceivedOptions}`[] {
+function extraInfoSpec(): HeadersReceivedOptions[] {
   if (IS_CHROME) {
     return ['responseHeaders', 'extraHeaders']
   }
   return ['responseHeaders']
 }
 
-export function setupCookieReplay(): void {
-  if (typeof chrome === 'undefined' || !chrome.webRequest) {
+type HeadersReceivedOptions = `${chrome.webRequest.OnHeadersReceivedOptions}`
+
+export type HeadersReceivedListener = (
+  details: chrome.webRequest.OnHeadersReceivedDetails
+) => chrome.webRequest.BlockingResponse | undefined
+
+export interface HeadersReceivedSource {
+  onHeadersReceived: {
+    addListener(
+      callback: HeadersReceivedListener,
+      filter: chrome.webRequest.RequestFilter,
+      extraInfoSpec?: HeadersReceivedOptions[]
+    ): void
+  }
+}
+
+export function setupCookieReplay(
+  webRequest: HeadersReceivedSource | undefined
+): void {
+  if (!webRequest) {
     return
   }
   if (isSetUp) {
     return
   }
   isSetUp = true
-  chrome.webRequest.onHeadersReceived.addListener(
+  webRequest.onHeadersReceived.addListener(
     (details): chrome.webRequest.BlockingResponse => {
       // tabId === -1: SW request, not a user tab.
       if (details.tabId !== -1 || !details.responseHeaders) {

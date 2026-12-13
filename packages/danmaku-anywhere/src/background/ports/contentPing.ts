@@ -1,7 +1,8 @@
+import type { ExtensionRuntimeApi } from '@/common/platform/ExtensionRuntimeApi'
 import { portNames } from '@/common/ports/portNames'
 
-export const setupContentPing = () => {
-  chrome.runtime.onConnect.addListener((port) => {
+export function setupContentPing(runtime: ExtensionRuntimeApi) {
+  runtime.onConnect.addListener((port) => {
     if (port.name !== portNames.contentPing) {
       return
     }

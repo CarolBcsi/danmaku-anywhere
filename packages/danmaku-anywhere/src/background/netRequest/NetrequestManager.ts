@@ -1,6 +1,10 @@
 import { inject, injectable } from 'inversify'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
 import {
+  type ExtensionRuntimeApi,
+  ExtensionRuntimeApiSymbol,
+} from '@/common/platform/ExtensionRuntimeApi'
+import {
   type NetRequestApi,
   NetRequestApiSymbol,
 } from '@/common/platform/NetRequestApi'
@@ -38,14 +42,14 @@ enum ResourceType {
   OTHER = 'other',
 }
 
-const selfDomain = getSelfDomain()
-
 const PROXY_RULE_ID = 3 // keep old id
 
 // declarativeNetRequest rejects the whole update if any header SET op carries
 // an undefined value, so only emit headers whose value is present and skip the
 // rule entirely when the proxy is not configured.
-function buildProxyRules(): chrome.declarativeNetRequest.Rule[] {
+function buildProxyRules(
+  selfDomain: string
+): chrome.declarativeNetRequest.Rule[] {
   const proxyUrl = import.meta.env.VITE_PROXY_URL
   if (!proxyUrl) {
     return []
@@ -79,25 +83,27 @@ function buildProxyRules(): chrome.declarativeNetRequest.Rule[] {
   ]
 }
 
-const rules: chrome.declarativeNetRequest.Rule[] = buildProxyRules()
-
 @injectable('Singleton')
 export class NetRequestManager {
   private logger: ILogger
+  private readonly rules: chrome.declarativeNetRequest.Rule[]
 
   constructor(
     @inject(NetRequestApiSymbol) private netRequest: NetRequestApi,
-    @inject(LoggerSymbol) logger: ILogger
+    @inject(LoggerSymbol) logger: ILogger,
+    @inject(ExtensionRuntimeApiSymbol)
+    private readonly runtime: ExtensionRuntimeApi
   ) {
     this.logger = logger.sub('[NetRequestManager]')
+    this.rules = buildProxyRules(getSelfDomain(runtime))
   }
 
   setup() {
-    chrome.runtime.onInstalled.addListener(async () => {
+    this.runtime.onInstalled.addListener(async () => {
       try {
         await this.netRequest.updateDynamicRules({
           removeRuleIds: [PROXY_RULE_ID],
-          addRules: rules,
+          addRules: this.rules,
         })
         this.logger.debug('Updated net request dynamic rules')
       } catch (e) {
@@ -107,7 +113,7 @@ export class NetRequestManager {
   }
 
   async getRules() {
-    return rules
+    return this.rules
   }
 
   async getEnabledStaticRulesets() {

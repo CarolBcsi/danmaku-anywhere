@@ -1,0 +1,49 @@
+import { installChromeShim } from './installChromeShim'
+import { installMockNetwork } from './mockNetwork'
+import {
+  BACKGROUND_FAILED_EVENT,
+  BACKGROUND_READY_EVENT,
+  parseWorkerName,
+} from './session'
+
+const { sessionId, tabUrl } = parseWorkerName(self.name)
+const { bus, lifecycle } = installChromeShim({
+  role: 'background',
+  sessionId,
+  tabUrl,
+})
+
+installMockNetwork(import.meta.env.VITE_PROXY_URL)
+
+async function start() {
+  // The shim has to be on globalThis before any background module reads chrome.
+  await import('@/background/index')
+  const { isSeeded, markSeeded, seedStandalone } =
+    await import('./seedStandalone')
+
+  // Tabs of the same preview share storage. The lock keeps a second tab from
+  // seeding again while the first is still installing.
+  await navigator.locks.request(
+    'danmaku-anywhere-standalone-seed',
+    async () => {
+      if (await isSeeded()) {
+        await lifecycle.onStartup.dispatch()
+        return
+      }
+      await seedStandalone(tabUrl)
+      await lifecycle.onInstalled.dispatch({ reason: 'install' })
+      await markSeeded()
+    }
+  )
+}
+
+try {
+  await start()
+  bus.emit(BACKGROUND_READY_EVENT, null)
+} catch (error) {
+  console.error('[standalone] background failed to start', error)
+  bus.emit(
+    BACKGROUND_FAILED_EVENT,
+    error instanceof Error ? error.message : String(error)
+  )
+}

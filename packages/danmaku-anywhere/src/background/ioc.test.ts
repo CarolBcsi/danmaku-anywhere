@@ -5,12 +5,15 @@ import { ContextMenuManager } from '@/background/contextMenu/ContextMenuManager'
 import { NetRequestManager } from '@/background/netRequest/NetrequestManager'
 import { PortsManager } from '@/background/ports/PortsManager'
 import { RpcManager } from '@/background/rpc/RpcManager'
+import { MissedInjectionRecoveryService } from '@/background/scripting/MissedInjectionRecoveryService'
 import { MountConfigTabReloader } from '@/background/scripting/MountConfigTabReloader'
 import { ScriptingManager } from '@/background/scripting/ScriptingManager'
+import { BuildSwapReloader } from '@/background/selfReload/BuildSwapReloader'
 import { LogService } from '@/background/services/logging/LogService'
 import { DanmakuProviderFactory } from '@/background/services/providers/ProviderFactory'
 import { ProviderService } from '@/background/services/providers/ProviderService'
 import { OptionsManager } from '@/background/syncOptions/OptionsManager'
+import { UpgradeFailureBadge } from '@/background/syncOptions/UpgradeFailureBadge'
 import { LoggerSymbol } from '@/common/Logger'
 import { AiProviderConfigService } from '@/common/options/aiProviderConfig/service'
 import { DanmakuOptionsService } from '@/common/options/danmakuOptions/service'
@@ -41,6 +44,7 @@ describe('createBackgroundContainer', () => {
       OptionsManager,
       ScriptingManager,
       MountConfigTabReloader,
+      MissedInjectionRecoveryService,
       RpcManager,
       NetRequestManager,
       AlarmManager,
@@ -48,6 +52,8 @@ describe('createBackgroundContainer', () => {
       ProviderService,
       LogService,
       ContextMenuManager,
+      BuildSwapReloader,
+      UpgradeFailureBadge,
     ]
 
     for (const service of services) {

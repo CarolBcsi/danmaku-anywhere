@@ -1,7 +1,7 @@
 import { inject, injectable } from 'inversify'
 import { drawMountedIcon } from '@/background/services/mountedIcon'
 import { UpgradeFailureBadge } from '@/background/syncOptions/UpgradeFailureBadge'
-import { type ActionApi, ActionApiSymbol } from '@/common/platform/ActionApi'
+import { platform } from '@/common/platform/platform'
 import { invariant, isServiceWorker } from '@/common/utils/utils'
 
 @injectable('Singleton')
@@ -10,8 +10,7 @@ export class IconService {
 
   constructor(
     @inject(UpgradeFailureBadge)
-    private readonly upgradeFailureBadge: UpgradeFailureBadge,
-    @inject(ActionApiSymbol) private readonly action: ActionApi
+    private readonly upgradeFailureBadge: UpgradeFailureBadge
   ) {
     invariant(
       isServiceWorker(),
@@ -21,7 +20,7 @@ export class IconService {
 
   async setActive(tabId: number) {
     await this.setBadgeText('', tabId)
-    await this.action.setIcon({
+    await platform.action.setIcon({
       imageData: await this.getMountedIcon(),
       tabId,
     })
@@ -29,12 +28,12 @@ export class IconService {
 
   async setUnavailable(tabId: number) {
     await this.setBadgeText('', tabId)
-    await this.action.setIcon({ path: 'grey_32.png', tabId })
+    await platform.action.setIcon({ path: 'grey_32.png', tabId })
   }
 
   async setNormal(tabId: number) {
     await this.setBadgeText('', tabId)
-    await this.action.setIcon({ path: 'normal_32.png', tabId })
+    await platform.action.setIcon({ path: 'normal_32.png', tabId })
   }
 
   private getMountedIcon() {
@@ -51,6 +50,6 @@ export class IconService {
     if (this.upgradeFailureBadge.isShowing()) {
       return
     }
-    await this.action.setBadgeText({ text, tabId })
+    await platform.action.setBadgeText({ text, tabId })
   }
 }

@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { ManifestRunner } from '@danmaku-anywhere/dango'
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { Dexie } from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BookmarkService } from '@/background/services/persistence/BookmarkService'
@@ -10,8 +9,26 @@ import { DANMAKU_DB_NAME, DanmakuAnywhereDb } from '@/common/db/db'
 import { ProviderConfigService } from '@/common/options/providerConfig/service'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
 import { makeProviderConfig, makeSeasonInsert } from '@/tests/factories'
+import {
+  createFakeExtensionRuntimeApi,
+  type FakeExtensionRuntimeApi,
+} from '@/tests/platform/createFakeExtensionRuntimeApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import {
+  createFakeStorageAreasApi,
+  type FakeStorageAreasApi,
+} from '@/tests/platform/createFakeStorageAreasApi'
 import { ManifestRegistry } from './ManifestRegistry'
 import { ProviderService } from './ProviderService'
+
+let storage: FakeStorageAreasApi
+
+let runtime: FakeExtensionRuntimeApi
+
+beforeEach(() => {
+  storage = createFakeStorageAreasApi()
+  runtime = createFakeExtensionRuntimeApi()
+})
 
 const dandanplay = makeProviderConfig({ id: 'dandanplay', name: 'DDP' })
 const example = makeProviderConfig({
@@ -48,15 +65,15 @@ const exampleManifest = {
 async function seedProviders(
   ...configs: ReturnType<typeof makeProviderConfig>[]
 ) {
-  await fakeBrowser.storage.sync.set({
+  await storage.sync.set({
     providerConfig: { version: 5, data: configs },
   })
 }
 
 function holdStoredManifests(stored: Record<string, unknown> = {}) {
   const release = Promise.withResolvers<Record<string, unknown>>()
-  const get = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local)
-  vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementation((keys) => {
+  const get = storage.local.get.bind(storage.local)
+  vi.spyOn(storage.local, 'get').mockImplementation((keys) => {
     if (keys === 'manifests') {
       return release.promise
     }
@@ -95,6 +112,7 @@ describe('ProviderService while the manifest registry is loading', () => {
     await seedProviders(dandanplay)
     const release = holdStoredManifests()
     vi.spyOn(ManifestRunner.prototype, 'runSearch').mockResolvedValue([])
+    installFakePlatform({ storage, runtime })
     const service = createUpgradeContainer().get(ProviderService)
 
     const pending = settle(
@@ -124,6 +142,7 @@ describe('ProviderService while the manifest registry is loading', () => {
         title: 'E',
       },
     })
+    installFakePlatform({ storage, runtime })
     const service = createUpgradeContainer().get(ProviderService)
 
     const pending = settle(
@@ -140,6 +159,7 @@ describe('ProviderService while the manifest registry is loading', () => {
   it('serves a cached episode without waiting for the manifests', async () => {
     await seedProviders(dandanplay)
     holdStoredManifests()
+    installFakePlatform({ storage, runtime })
     const container = createUpgradeContainer()
     const season = await container
       .get(SeasonService)
@@ -172,6 +192,7 @@ describe('ProviderService.deleteUserManifest over real storage', () => {
     await seedProviders(
       makeProviderConfig({ id: 'source-1', manifestId: 'mine:one' })
     )
+    installFakePlatform({ storage, runtime })
     const container = createUpgradeContainer()
     const registry = container.get(ManifestRegistry)
     await registry.saveUserManifest(
@@ -220,6 +241,7 @@ describe('ProviderService on extension update', () => {
   it('deletes the bookmarks of Bilibili seasons and keeps the seasons and other bookmarks', async () => {
     await seedProviders(dandanplay)
     stubGlobalFetchUnreachable()
+    installFakePlatform({ storage, runtime })
     const container = createUpgradeContainer()
     const seasons = container.get(SeasonService)
     const db = container.get(DanmakuAnywhereDb)
@@ -240,7 +262,7 @@ describe('ProviderService on extension update', () => {
     }
 
     container.get(ProviderService).setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.6.0',
     })

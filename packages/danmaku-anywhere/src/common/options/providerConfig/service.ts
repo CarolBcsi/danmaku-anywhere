@@ -10,6 +10,7 @@ import type { OptionsService } from '@/common/options/optionsService/OptionsServ
 import { providerConfigDescriptor } from '@/common/options/optionStores'
 import { chromeRpcClient } from '@/common/rpcClient/background/client'
 import { ExtStorageService } from '@/common/storage/ExtStorageService'
+import { moveItem } from '@/common/utils/moveItem'
 import { isServiceWorker } from '@/common/utils/utils'
 import {
   defaultProviderConfigs,
@@ -34,10 +35,7 @@ export class ProviderConfigService implements IStoreService {
 
   // Stored in sync alongside the configs so a second signed-in device reads the
   // same flag and does not re-seed the shared store.
-  private readonly seededFlag = new ExtStorageService<boolean>(
-    'providerConfigSeeded',
-    { storageType: 'sync' }
-  )
+  private readonly seededFlag: ExtStorageService<boolean>
 
   constructor(
     @inject(LoggerSymbol)
@@ -45,6 +43,9 @@ export class ProviderConfigService implements IStoreService {
     @inject(OptionsServiceFactory)
     private readonly optionServiceFactory: IOptionsServiceFactory
   ) {
+    this.seededFlag = new ExtStorageService<boolean>('providerConfigSeeded', {
+      storageType: 'sync',
+    })
     this.options = this.optionServiceFactory<ProviderConfig[]>(
       providerConfigDescriptor.key,
       // Fresh installs start empty and are seeded after the catalog loads.
@@ -231,13 +232,7 @@ export class ProviderConfigService implements IStoreService {
 
   async reorder(sourceIndex: number, destinationIndex: number) {
     const configs = await this.options.get()
-
-    const newData = produce(configs, (draft) => {
-      const [removed] = draft.splice(sourceIndex, 1)
-      draft.splice(destinationIndex, 0, removed)
-    })
-
-    await this.options.set(newData)
+    await this.options.set(moveItem(configs, sourceIndex, destinationIndex))
   }
 
   // Persist an explicit ordering. Used when the displayed list groups configs

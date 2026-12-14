@@ -1,6 +1,5 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { Container } from 'inversify'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { EXTENSION_VERSION } from '@/common/constants'
 import { LoggerSymbol } from '@/common/Logger'
 import {
@@ -11,6 +10,8 @@ import {
 import { OptionsService } from '@/common/options/optionsService/OptionsService'
 import { OptionStoreDescriptors } from '@/common/options/optionStores'
 import { ReadinessService } from '@/common/options/readinessService/ReadinessService'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { silentLogger } from '@/tests/silentLogger'
 import { OptionsUpgradeService } from './OptionsUpgradeService'
 import { UPGRADE_RUN_KEY, type UpgradeRun } from './upgradeRun'
@@ -24,6 +25,12 @@ import { UPGRADE_RUN_KEY, type UpgradeRun } from './upgradeRun'
  * readiness: it skips current stores and a failed run whose retry delay has
  * not passed. upgrade always runs.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 interface Counter {
   count: number
@@ -73,26 +80,24 @@ function setup(keys: string[]) {
 }
 
 function storeV1(key: string, count: number) {
-  return fakeBrowser.storage.local.set({
+  return storage.local.set({
     [key]: { data: { count }, version: 1 },
   })
 }
 
 async function readRaw(key: string) {
-  const stored = await fakeBrowser.storage.local.get(key)
+  const stored = await storage.local.get(key)
   return stored[key]
 }
 
 function failWritesTo(key: string) {
-  const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local)
-  return vi
-    .spyOn(fakeBrowser.storage.local, 'set')
-    .mockImplementation(async (items) => {
-      if (key in items) {
-        throw new Error('QUOTA_BYTES quota exceeded')
-      }
-      return set(items)
-    })
+  const set = storage.local.set.bind(storage.local)
+  return vi.spyOn(storage.local, 'set').mockImplementation(async (items) => {
+    if (key in items) {
+      throw new Error('QUOTA_BYTES quota exceeded')
+    }
+    return set(items)
+  })
 }
 
 afterEach(() => {
@@ -103,7 +108,7 @@ describe('OptionsUpgradeService', () => {
   it('upgrades every store and makes readiness ready', async () => {
     await storeV1('alpha', 1)
     await storeV1('beta', 5)
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       lastVersion: { lastVersion: '1.5.0' },
     })
     const { upgrader, readiness } = setup(['alpha', 'beta'])
@@ -134,15 +139,13 @@ describe('OptionsUpgradeService', () => {
     await storeV1('alpha', 1)
     const { upgrader } = setup(['alpha'])
     let runAtWrite: unknown
-    const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local)
-    vi.spyOn(fakeBrowser.storage.local, 'set').mockImplementation(
-      async (items) => {
-        if ('alpha' in items) {
-          runAtWrite = await readRaw(UPGRADE_RUN_KEY)
-        }
-        return set(items)
+    const set = storage.local.set.bind(storage.local)
+    vi.spyOn(storage.local, 'set').mockImplementation(async (items) => {
+      if ('alpha' in items) {
+        runAtWrite = await readRaw(UPGRADE_RUN_KEY)
       }
-    )
+      return set(items)
+    })
 
     await upgrader.upgrade()
 
@@ -173,9 +176,7 @@ describe('OptionsUpgradeService', () => {
   it('records a failure when the run record cannot be read', async () => {
     await storeV1('alpha', 1)
     const { upgrader, readiness } = setup(['alpha'])
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(
-      new Error('IO error')
-    )
+    vi.spyOn(storage.local, 'get').mockRejectedValueOnce(new Error('IO error'))
 
     await expect(upgrader.upgrade()).rejects.toThrow('IO error')
 
@@ -192,7 +193,7 @@ describe('OptionsUpgradeService', () => {
 
   it('keeps counting attempts when the run record cannot be read once', async () => {
     await storeV1('alpha', 1)
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       [UPGRADE_RUN_KEY]: {
         status: 'failed',
         build: EXTENSION_VERSION,
@@ -202,9 +203,7 @@ describe('OptionsUpgradeService', () => {
       } satisfies UpgradeRun,
     })
     const { upgrader } = setup(['alpha'])
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(
-      new Error('IO error')
-    )
+    vi.spyOn(storage.local, 'get').mockRejectedValueOnce(new Error('IO error'))
 
     await expect(upgrader.upgrade()).rejects.toThrow('IO error')
 
@@ -213,7 +212,7 @@ describe('OptionsUpgradeService', () => {
 
   it('keeps the attempt cap when the stores cannot be read', async () => {
     await storeV1('alpha', 1)
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       [UPGRADE_RUN_KEY]: {
         status: 'failed',
         build: EXTENSION_VERSION,
@@ -223,8 +222,8 @@ describe('OptionsUpgradeService', () => {
       } satisfies UpgradeRun,
     })
     const { upgrader, migrations } = setup(['alpha'])
-    const get = fakeBrowser.storage.local.get.bind(fakeBrowser.storage.local)
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockImplementation((keys) => {
+    const get = storage.local.get.bind(storage.local)
+    vi.spyOn(storage.local, 'get').mockImplementation((keys) => {
       if (Array.isArray(keys) && (keys as string[]).includes('alpha')) {
         return Promise.reject(new Error('IO error'))
       }
@@ -239,9 +238,7 @@ describe('OptionsUpgradeService', () => {
   it('still runs when the first status check cannot read storage', async () => {
     await storeV1('alpha', 1)
     const { upgrader } = setup(['alpha'])
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(
-      new Error('IO error')
-    )
+    vi.spyOn(storage.local, 'get').mockRejectedValueOnce(new Error('IO error'))
 
     await upgrader.ensureUpgraded()
 
@@ -264,11 +261,11 @@ describe('OptionsUpgradeService', () => {
   })
 
   it('does nothing on ensureUpgraded when every store is current', async () => {
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       alpha: { data: { count: 1 }, version: 2 },
     })
     const { upgrader } = setup(['alpha'])
-    const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+    const set = vi.spyOn(storage.local, 'set')
 
     await upgrader.ensureUpgraded()
 
@@ -276,12 +273,12 @@ describe('OptionsUpgradeService', () => {
   })
 
   it('upgrades on ensureUpgraded a store that went missing after readiness was ready', async () => {
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       alpha: { data: { count: 1 }, version: 2 },
     })
     const { upgrader, readiness } = setup(['alpha'])
     await readiness.waitUntilReady()
-    await fakeBrowser.storage.local.remove('alpha')
+    await storage.local.remove('alpha')
 
     await upgrader.ensureUpgraded()
 
@@ -326,7 +323,7 @@ describe('OptionsUpgradeService', () => {
 
   it('starts counting attempts again after failures on an earlier build', async () => {
     await storeV1('alpha', 1)
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       [UPGRADE_RUN_KEY]: {
         status: 'failed',
         build: '0.0.1',

@@ -63,7 +63,7 @@ export class DanmakuDensityService {
   private readonly strip: AlignmentStrip
   private chipEnabled = true
   private menuOpen = false
-  private readonly chipStore = new OffsetChipStore(location.hostname)
+  private readonly chipStore: OffsetChipStore
   private savedChipPosition: ChipPosition | null = null
   private chipPositionChanged = false
   private hovering = false
@@ -93,6 +93,7 @@ export class DanmakuDensityService {
     @inject(LoggerSymbol) logger: ILogger
   ) {
     this.logger = logger.sub('[DanmakuDensityService]')
+    this.chipStore = new OffsetChipStore(location.hostname)
     this.boundHandleTimeUpdate = this.handleTimeUpdate.bind(this)
     this.boundHandleSeeked = this.handleSeeked.bind(this)
     this.boundHandleResize = debounce(this.handleResize.bind(this), 100)

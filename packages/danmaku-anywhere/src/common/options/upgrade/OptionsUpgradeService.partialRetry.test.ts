@@ -1,6 +1,7 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { OptionsUpgradeService } from './OptionsUpgradeService'
 
 /**
@@ -9,6 +10,12 @@ import { OptionsUpgradeService } from './OptionsUpgradeService'
  * the upgrade stops before the policy store, so the retry still sees useAI
  * and the AI mount stays an AI mount instead of turning into an XPath one.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 const aiPolicy = {
   id: 'policy-ai',
@@ -35,21 +42,21 @@ const aiMount = {
 }
 
 async function readStored(area: 'sync' | 'local', key: string) {
-  const stored = await fakeBrowser.storage[area].get(key)
+  const stored = await storage[area].get(key)
   return stored[key] as { version: number; data: unknown } | undefined
 }
 
 describe('retrying a partial options upgrade', () => {
   it('keeps an AI mount when mountConfig fails on the first attempt', async () => {
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       xpathPolicy: { data: [aiPolicy], version: 3 },
     })
-    await fakeBrowser.storage.sync.set({
+    await storage.sync.set({
       mountConfig: { data: [aiMount], version: 4 },
     })
-    const set = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync)
+    const set = storage.sync.set.bind(storage.sync)
     const failing = vi
-      .spyOn(fakeBrowser.storage.sync, 'set')
+      .spyOn(storage.sync, 'set')
       .mockImplementation(async (items) => {
         if ('mountConfig' in items) {
           throw new Error('QUOTA_BYTES quota exceeded')

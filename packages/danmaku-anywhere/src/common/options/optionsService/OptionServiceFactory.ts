@@ -1,6 +1,6 @@
 import type { ResolutionContext } from 'inversify'
 import type { ILogger } from '@/common/Logger'
-import type { ExtStorageType } from '@/common/storage/getStorageArea'
+import type { ExtStorageType } from '@/common/platform/StorageAreasApi'
 import { ReadinessService } from '../readinessService/ReadinessService'
 import { OptionsService } from './OptionsService'
 import type { OptionsSchema } from './types'

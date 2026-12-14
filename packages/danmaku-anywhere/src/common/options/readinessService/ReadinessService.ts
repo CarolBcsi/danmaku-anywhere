@@ -1,6 +1,7 @@
 import { inject, injectable } from 'inversify'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
-import { getStorageArea } from '@/common/storage/getStorageArea'
+import { platform } from '@/common/platform/platform'
+import type { StorageChanges } from '@/common/platform/StorageAreasApi'
 import { tryCatch } from '@/common/utils/tryCatch'
 import {
   type OptionStoreDescriptor,
@@ -88,14 +89,12 @@ export class ReadinessService implements ReadinessGate {
       ...this.stores.map((store) => store.key),
       UPGRADE_RUN_KEY,
     ])
-    const onChanged = (
-      changes: Record<string, chrome.storage.StorageChange>
-    ) => {
+    const onChanged = (changes: StorageChanges) => {
       if (Object.keys(changes).some((key) => watched.has(key))) {
         this.scheduleEvaluation()
       }
     }
-    const areas = [getStorageArea('sync'), getStorageArea('local')]
+    const areas = [platform.storage.sync, platform.storage.local]
     for (const area of areas) {
       area.onChanged.addListener(onChanged)
     }

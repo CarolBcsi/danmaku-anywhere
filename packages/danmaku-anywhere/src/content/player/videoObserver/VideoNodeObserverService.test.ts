@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { SHADOW_ROOT_ATTACHED_EVENT } from '@/content/common/shadowDom/shadowRootAttachedEvent'
 import { PLAYER_ROOT_ID } from '@/content/player/constants/rootId'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import { VideoNodeObserverService } from './VideoNodeObserverService'
 
 // MutationObserver callbacks are microtasks in jsdom
 const flush = () => Promise.resolve()
 
 const REMOVE_DEBOUNCE_MS = 500
+
+const closedRoots = new WeakMap<Element, ShadowRoot>()
 
 // jsdom doesn't drive media playback or layout, so stub paused and checkVisibility
 function makeVideo(
@@ -26,6 +29,11 @@ describe('VideoNodeObserverService', () => {
   let container: HTMLDivElement
 
   beforeEach(() => {
+    installFakePlatform({
+      dom: {
+        openOrClosedShadowRoot: (element) => closedRoots.get(element) ?? null,
+      },
+    })
     vi.useFakeTimers()
     container = document.createElement('div')
     document.body.appendChild(container)
@@ -261,8 +269,6 @@ describe('VideoNodeObserverService', () => {
   })
 
   describe('closed shadow roots', () => {
-    const closedRoots = new WeakMap<Element, ShadowRoot>()
-
     function attachClosed(host: Element): ShadowRoot {
       const root = host.attachShadow({ mode: 'closed' })
       closedRoots.set(host, root)
@@ -274,14 +280,6 @@ describe('VideoNodeObserverService', () => {
         new Event(SHADOW_ROOT_ATTACHED_EVENT, { bubbles: true })
       )
     }
-
-    beforeEach(() => {
-      vi.spyOn(chrome.dom, 'openOrClosedShadowRoot').mockImplementation(
-        (element) => {
-          return closedRoots.get(element) ?? null
-        }
-      )
-    })
 
     it('finds a video already inside a closed root when start() is called', async () => {
       const host = document.createElement('div')

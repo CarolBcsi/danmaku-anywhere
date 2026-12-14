@@ -32,17 +32,21 @@ const LAST_CHECKED_KEY = 'manifestsLastChecked'
 
 @injectable('Singleton')
 export class ManifestStore implements IManifestStore {
-  private storage = new ExtStorageService<ManifestRecord>(STORAGE_KEY, {
-    storageType: 'local',
-  })
-
-  private lastChecked = new ExtStorageService<number>(LAST_CHECKED_KEY, {
-    storageType: 'local',
-  })
+  private storage: ExtStorageService<ManifestRecord>
+  private lastChecked: ExtStorageService<number>
 
   // chrome.storage has no atomic read-modify-write, so concurrent writes can
   // clobber each other. Serialize them.
   private writeLock = new Mutex()
+
+  constructor() {
+    this.storage = new ExtStorageService<ManifestRecord>(STORAGE_KEY, {
+      storageType: 'local',
+    })
+    this.lastChecked = new ExtStorageService<number>(LAST_CHECKED_KEY, {
+      storageType: 'local',
+    })
+  }
 
   async getAll(): Promise<ManifestRecord> {
     const record = await this.storage.read()

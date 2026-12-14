@@ -1,6 +1,7 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { readV150Store } from '@/tests/v150Backup'
 import { PROXY_DDP_BASE_URL } from './constant'
 import type { ProviderConfig } from './schema'
@@ -13,6 +14,12 @@ import { ProviderConfigService } from './service'
  * ids, manifest ids, user values, that the Bilibili record is dropped, and
  * that no legacy keys survive.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 const SELF_HOSTED_ID = 'd9d068cc-d7a5-4277-990b-73b28f7637f8'
 const SECOND_COMPAT_ID = 'e15d5979-e823-4ce8-a2ab-513dc358dae1'
@@ -41,10 +48,10 @@ function recordById(id: string): LegacyRecord {
 }
 
 async function upgradeFrom(version: number, data: unknown) {
-  await fakeBrowser.storage.sync.set({ providerConfig: { version, data } })
+  await storage.sync.set({ providerConfig: { version, data } })
   const service = createUpgradeContainer().get(ProviderConfigService)
   await service.options.upgrade({})
-  const entry = await fakeBrowser.storage.sync.get('providerConfig')
+  const entry = await storage.sync.get('providerConfig')
   return entry.providerConfig as StoredProviderConfig
 }
 
@@ -242,7 +249,7 @@ describe('providerConfig upgrade edge cases', () => {
     const records = readFixtureRecords()
     const clean = await upgradeFrom(1, records)
 
-    fakeBrowser.reset()
+    storage = installFakePlatform().storage
     const stored = await upgradeFrom(1, [
       records[0],
       null,

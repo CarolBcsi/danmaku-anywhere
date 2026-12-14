@@ -1,16 +1,11 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { IconService } from '@/background/services/IconService'
 import { EXTENSION_VERSION } from '@/common/constants'
 import { UPGRADE_RUN_KEY } from '@/common/options/upgrade/upgradeRun'
-import {
-  createFakeActionApi,
-  type FakeActionApi,
-} from '@/tests/platform/createFakeActionApi'
-import {
-  createFakeTabsApi,
-  type FakeTabsApi,
-} from '@/tests/platform/createFakeTabsApi'
+import type { FakeActionApi } from '@/tests/platform/createFakeActionApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
+import type { FakeTabsApi } from '@/tests/platform/createFakeTabsApi'
 import { UpgradeFailureBadge } from './UpgradeFailureBadge'
 
 // lint-specs-allow-unused-mock: IconService, imported through the alias, checks isServiceWorker when constructed
@@ -35,6 +30,8 @@ vi.mock('@/background/services/mountedIcon', () => {
  * alone, since that would hide the global badge on the tab.
  */
 
+let storage: FakeStorageAreasApi
+
 const failedRun = {
   status: 'failed',
   build: EXTENSION_VERSION,
@@ -47,8 +44,10 @@ let tabs: FakeTabsApi
 let action: FakeActionApi
 
 beforeEach(() => {
-  tabs = createFakeTabsApi()
-  action = createFakeActionApi()
+  const fake = installFakePlatform()
+  storage = fake.storage
+  tabs = fake.tabs
+  action = fake.action
 })
 
 async function openTab(): Promise<number> {
@@ -61,10 +60,10 @@ async function openTab(): Promise<number> {
 
 describe('UpgradeFailureBadge', () => {
   it('shows a badge for a failure recorded before the worker started', async () => {
-    await fakeBrowser.storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
+    await storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
     const tabId = await openTab()
 
-    new UpgradeFailureBadge(tabs, action).setup()
+    new UpgradeFailureBadge().setup()
 
     await vi.waitFor(() => {
       expect([
@@ -76,9 +75,9 @@ describe('UpgradeFailureBadge', () => {
 
   it('shows the badge when a run fails and clears it once an upgrade succeeds', async () => {
     const tabId = await openTab()
-    new UpgradeFailureBadge(tabs, action).setup()
+    new UpgradeFailureBadge().setup()
 
-    await fakeBrowser.storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
+    await storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
     await vi.waitFor(() => {
       expect([
         action.badgeText.get('global'),
@@ -86,7 +85,7 @@ describe('UpgradeFailureBadge', () => {
       ]).toEqual(['!', '!'])
     })
 
-    await fakeBrowser.storage.local.remove(UPGRADE_RUN_KEY)
+    await storage.local.remove(UPGRADE_RUN_KEY)
     await vi.waitFor(() => {
       expect([
         action.badgeText.get('global'),
@@ -96,10 +95,10 @@ describe('UpgradeFailureBadge', () => {
   })
 
   it('shows no badge for a failure from an earlier build', async () => {
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       [UPGRADE_RUN_KEY]: { ...failedRun, build: '0.0.1' },
     })
-    const badge = new UpgradeFailureBadge(tabs, action)
+    const badge = new UpgradeFailureBadge()
 
     badge.setup()
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -109,7 +108,7 @@ describe('UpgradeFailureBadge', () => {
 
   it('shows the badge once a run of this build goes stale', async () => {
     const fiveMinutes = 5 * 60_000
-    await fakeBrowser.storage.local.set({
+    await storage.local.set({
       [UPGRADE_RUN_KEY]: {
         status: 'running',
         build: EXTENSION_VERSION,
@@ -117,7 +116,7 @@ describe('UpgradeFailureBadge', () => {
         startedAt: Date.now() - fiveMinutes + 100,
       },
     })
-    const badge = new UpgradeFailureBadge(tabs, action)
+    const badge = new UpgradeFailureBadge()
 
     badge.setup()
     await new Promise((resolve) => setTimeout(resolve, 20))
@@ -129,15 +128,15 @@ describe('UpgradeFailureBadge', () => {
   })
 
   it('keeps a mounted tab from clearing it', async () => {
-    await fakeBrowser.storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
+    await storage.local.set({ [UPGRADE_RUN_KEY]: failedRun })
     const tabId = await openTab()
-    const badge = new UpgradeFailureBadge(tabs, action)
+    const badge = new UpgradeFailureBadge()
     badge.setup()
     await vi.waitFor(() => {
       expect(badge.isShowing()).toBe(true)
     })
 
-    await new IconService(badge, action).setActive(tabId)
+    await new IconService(badge).setActive(tabId)
 
     expect(action.badgeText.get(tabId)).toBe('!')
   })

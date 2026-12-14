@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import { shadowRootOf } from './shadowRootOf'
 
 describe('shadowRootOf', () => {
@@ -15,12 +16,22 @@ describe('shadowRootOf', () => {
   it('opens a closed root through chrome.dom', () => {
     const host = document.createElement('div')
     const root = host.attachShadow({ mode: 'closed' })
-    const open = vi
-      .spyOn(chrome.dom, 'openOrClosedShadowRoot')
-      .mockReturnValue(root)
+    installFakePlatform({
+      dom: {
+        openOrClosedShadowRoot: (element) => (element === host ? root : null),
+      },
+    })
 
     expect(shadowRootOf(host)).toBe(root)
-    expect(open).toHaveBeenCalledWith(host)
+  })
+
+  it('sees only open roots without chrome.dom', () => {
+    const host = document.createElement('div')
+    host.attachShadow({ mode: 'closed' })
+
+    installFakePlatform({ dom: {} })
+
+    expect(shadowRootOf(host)).toBeNull()
   })
 
   it("reads Firefox's openOrClosedShadowRoot property when the element has it", () => {

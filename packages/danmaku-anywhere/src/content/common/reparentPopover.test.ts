@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import { reparentPopover } from './reparentPopover'
 
 function makePopover(): HTMLDivElement {
@@ -30,12 +31,13 @@ describe('reparentPopover', () => {
       const popover = makePopover()
       const host = document.createElement('div')
       const root = host.attachShadow({ mode })
-      vi.spyOn(chrome.dom, 'openOrClosedShadowRoot').mockImplementation(
-        (element) => {
-          return element === host ? root : null
-        }
-      )
       document.body.append(host)
+
+      installFakePlatform({
+        dom: {
+          openOrClosedShadowRoot: (element) => (element === host ? root : null),
+        },
+      })
 
       reparentPopover(popover, document, host)
 

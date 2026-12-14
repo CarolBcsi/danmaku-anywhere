@@ -1,5 +1,6 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import type { ManifestRecord } from './ManifestStore'
 import { ManifestStore } from './ManifestStore'
 
@@ -13,12 +14,18 @@ import { ManifestStore } from './ManifestStore'
  * empty record or dropping a write.
  */
 
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
+
 async function backStorageWith(record: ManifestRecord) {
-  await fakeBrowser.storage.local.set({ manifests: record })
+  await storage.local.set({ manifests: record })
 }
 
 async function readStoredManifests(): Promise<ManifestRecord> {
-  const stored = await fakeBrowser.storage.local.get('manifests')
+  const stored = await storage.local.get('manifests')
   return stored.manifests as ManifestRecord
 }
 
@@ -78,7 +85,7 @@ describe('ManifestStore', () => {
       'a:1': { manifest: { id: 'a:1' }, kind: 'preinstalled' },
     })
 
-    const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+    const set = vi.spyOn(storage.local, 'set')
     await store.remove('missing')
     expect(set).not.toHaveBeenCalled()
   })
@@ -88,15 +95,13 @@ describe('ManifestStore', () => {
     expect(await store.getLastCheckedAt()).toBeNull()
 
     await store.setLastCheckedAt(1234)
-    expect(await fakeBrowser.storage.local.get('manifestsLastChecked')).toEqual(
-      {
-        manifestsLastChecked: 1234,
-      }
-    )
+    expect(await storage.local.get('manifestsLastChecked')).toEqual({
+      manifestsLastChecked: 1234,
+    })
   })
 
   it('lastCheckedAt reads back the stored timestamp', async () => {
-    await fakeBrowser.storage.local.set({ manifestsLastChecked: 9999 })
+    await storage.local.set({ manifestsLastChecked: 9999 })
     const store = new ManifestStore()
     expect(await store.getLastCheckedAt()).toBe(9999)
   })
@@ -121,9 +126,7 @@ describe('ManifestStore', () => {
 
   it('getAll rejects when storage cannot be read', async () => {
     await backStorageWith({ 'a:1': { manifest: { id: 'a:1' }, kind: 'user' } })
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(
-      new Error('IO error')
-    )
+    vi.spyOn(storage.local, 'get').mockRejectedValue(new Error('IO error'))
     const store = new ManifestStore()
 
     await expect(store.getAll()).rejects.toThrow('IO error')
@@ -135,7 +138,7 @@ describe('ManifestStore', () => {
     }
     await backStorageWith(existing)
     const set = vi
-      .spyOn(fakeBrowser.storage.local, 'set')
+      .spyOn(storage.local, 'set')
       .mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'))
     const store = new ManifestStore()
 
@@ -149,7 +152,7 @@ describe('ManifestStore', () => {
 
   it('remove rejects when the write fails', async () => {
     await backStorageWith({ 'a:1': { manifest: { id: 'a:1' }, kind: 'user' } })
-    vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(
+    vi.spyOn(storage.local, 'set').mockRejectedValue(
       new Error('QUOTA_BYTES quota exceeded')
     )
     const store = new ManifestStore()

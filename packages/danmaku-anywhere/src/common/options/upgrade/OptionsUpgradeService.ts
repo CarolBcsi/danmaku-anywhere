@@ -1,7 +1,7 @@
 import { inject, injectable } from 'inversify'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
+import { platform } from '@/common/platform/platform'
 import { ExtStorageService } from '@/common/storage/ExtStorageService'
-import { getStorageArea } from '@/common/storage/getStorageArea'
 import { tryCatch } from '@/common/utils/tryCatch'
 import { type IStoreService, UpgradableOptionStores } from '../IStoreService'
 import {
@@ -25,10 +25,7 @@ const LEGACY_VERSION_KEY = 'lastVersion'
 @injectable('Singleton')
 export class OptionsUpgradeService implements OptionsUpgrader {
   private readonly logger: ILogger
-  private readonly runRecord = new ExtStorageService<UpgradeRun>(
-    UPGRADE_RUN_KEY,
-    { storageType: 'local' }
-  )
+  private readonly runRecord: ExtStorageService<UpgradeRun>
   private running?: Promise<void>
 
   constructor(
@@ -40,6 +37,9 @@ export class OptionsUpgradeService implements OptionsUpgrader {
     logger: ILogger
   ) {
     this.logger = logger.sub('[OptionsUpgradeService]')
+    this.runRecord = new ExtStorageService<UpgradeRun>(UPGRADE_RUN_KEY, {
+      storageType: 'local',
+    })
   }
 
   async ensureUpgraded(): Promise<void> {
@@ -125,7 +125,7 @@ export class OptionsUpgradeService implements OptionsUpgrader {
 
   private async clearRunState() {
     const [, error] = await tryCatch(() => {
-      return getStorageArea('local').remove([
+      return platform.storage.local.remove([
         UPGRADE_RUN_KEY,
         LEGACY_VERSION_KEY,
       ])

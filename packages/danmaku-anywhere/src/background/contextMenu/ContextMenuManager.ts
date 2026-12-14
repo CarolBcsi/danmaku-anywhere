@@ -6,17 +6,8 @@ import {
 } from '@/background/contextMenu/rebuildDynamicMenus'
 import { type ILogger, LoggerSymbol } from '@/common/Logger'
 import { MountConfigService } from '@/common/options/mountConfig/service'
-import { type TabsApi, TabsApiSymbol } from '@/common/platform/TabsApi'
+import { platform } from '@/common/platform/platform'
 
-import {
-  type ContextMenusApi,
-  ContextMenusApiSymbol,
-} from '@/common/platform/ContextMenusApi'
-import {
-  type ExtensionRuntimeApi,
-  ExtensionRuntimeApiSymbol,
-} from '@/common/platform/ExtensionRuntimeApi'
-import { type WindowsApi, WindowsApiSymbol } from '@/common/platform/WindowsApi'
 import { tryCatch } from '@/common/utils/tryCatch'
 
 @injectable('Singleton')
@@ -26,39 +17,27 @@ export class ContextMenuManager {
   constructor(
     @inject(MountConfigService)
     private mountConfigService: MountConfigService,
-    @inject(TabsApiSymbol) private tabs: TabsApi,
-    @inject(LoggerSymbol) logger: ILogger,
-    @inject(ExtensionRuntimeApiSymbol)
-    private readonly runtime: ExtensionRuntimeApi,
-    @inject(WindowsApiSymbol) private readonly windows: WindowsApi,
-    @inject(ContextMenusApiSymbol)
-    private readonly contextMenus: ContextMenusApi
+    @inject(LoggerSymbol) logger: ILogger
   ) {
     this.logger = logger.sub('[ContextMenuManager]')
   }
 
   setup() {
     const rebuild = () => {
-      void tryCatch(() =>
-        rebuildDynamicMenus(
-          this.mountConfigService,
-          this.tabs,
-          this.contextMenus
-        )
-      )
+      void tryCatch(() => rebuildDynamicMenus(this.mountConfigService))
     }
 
-    this.runtime.onInstalled.addListener(rebuild)
+    platform.runtime.onInstalled.addListener(rebuild)
     this.mountConfigService.options.onChange(rebuild)
-    this.tabs.onActivated.addListener(rebuild)
-    this.windows.onFocusChanged.addListener(rebuild)
-    this.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
+    platform.tabs.onActivated.addListener(rebuild)
+    platform.windows.onFocusChanged.addListener(rebuild)
+    platform.tabs.onUpdated.addListener((_tabId, changeInfo, tab) => {
       if (tab.active && (changeInfo.url || changeInfo.status === 'complete')) {
         rebuild()
       }
     })
 
-    this.contextMenus.onClicked.addListener(async (info, tab) => {
+    platform.contextMenus.onClicked.addListener(async (info, tab) => {
       if (info.menuItemId !== ContextMenuId.TOGGLE_SITE) {
         return
       }

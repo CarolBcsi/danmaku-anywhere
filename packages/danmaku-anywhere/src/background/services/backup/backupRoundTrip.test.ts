@@ -22,7 +22,9 @@ import type { IOptionsServiceFactory } from '@/common/options/optionsService/Opt
 import { OptionsService } from '@/common/options/optionsService/OptionsService'
 import type { OptionsSchema } from '@/common/options/optionsService/types'
 import { ProviderConfigService } from '@/common/options/providerConfig/service'
+import type { ExtStorageType } from '@/common/platform/StorageAreasApi'
 import { createFakeExtensionRuntimeApi } from '@/tests/platform/createFakeExtensionRuntimeApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import { silentLogger } from '@/tests/silentLogger'
 import { ConfigStateService } from './ConfigStateService'
 
@@ -47,12 +49,15 @@ describe('backup round trip', () => {
   beforeEach(async () => {
     const logger = silentLogger
     const readinessService = { waitUntilReady: () => Promise.resolve() }
+    installFakePlatform({
+      runtime: createFakeExtensionRuntimeApi({ version: '1.5.0' }),
+    })
 
     const factory: IOptionsServiceFactory = <T extends OptionsSchema>(
       key: string,
       defaultOptions: T,
       optionsLogger: ILogger,
-      storageType?: 'local' | 'sync' | 'session'
+      storageType: ExtStorageType = 'sync'
     ) => {
       return new OptionsService<T>(
         readinessService,
@@ -87,11 +92,7 @@ describe('backup round trip', () => {
 
     await Promise.all(stores.map((store) => store.options.upgrade()))
 
-    configStateService = new ConfigStateService(
-      stores,
-      logger,
-      createFakeExtensionRuntimeApi({ version: '1.5.0' })
-    )
+    configStateService = new ConfigStateService(stores, logger)
   })
 
   function readLegacyBackup(): unknown {

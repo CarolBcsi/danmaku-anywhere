@@ -1,5 +1,5 @@
 import type { ILogger } from '@/common/Logger'
-import type { ExtStorageType } from '@/common/storage/getStorageArea'
+import type { ExtStorageType } from '@/common/platform/StorageAreasApi'
 import { ExtStorageService } from '../../storage/ExtStorageService'
 import type { ReadinessGate } from '../readinessService/ReadinessService'
 import { migrateOptions } from './migrationOptions'
@@ -150,20 +150,7 @@ export class OptionsService<T extends OptionsSchema> {
   async set(data: T, version?: number) {
     await this.readinessService.waitUntilReady()
 
-    return this.queueOperation(async () => {
-      let currentVersion = version
-      if (currentVersion === undefined) {
-        const options = await this.storageService.read()
-        if (!options) {
-          throw new Error('Cannot set options without existing options')
-        }
-        currentVersion = options.version
-      }
-      return this.storageService.set({
-        data,
-        version: currentVersion,
-      })
-    })
+    return this.queueOperation(() => this.setInternal(data, version))
   }
 
   // allow partial update
@@ -184,15 +171,6 @@ export class OptionsService<T extends OptionsSchema> {
       }
       listener(options.data)
     })
-  }
-
-  destroy() {
-    this.storageService.destroy()
-    // Clear the queue and reject any pending operations
-    this.operationQueue.forEach((operation) => {
-      operation.promise.reject(new Error('OptionsService was destroyed'))
-    })
-    this.operationQueue = []
   }
 
   // Read without waiting for readiness

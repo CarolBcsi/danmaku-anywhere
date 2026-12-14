@@ -1,11 +1,12 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { OptionsService } from '@/common/options/optionsService/OptionsService'
 import { PROXY_DDP_BASE_URL } from '@/common/options/providerConfig/constant'
 import type { ProviderConfig } from '@/common/options/providerConfig/schema'
 import { ProviderConfigService } from '@/common/options/providerConfig/service'
 import { ReadinessService } from '@/common/options/readinessService/ReadinessService'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import {
   failNextProviderWrite,
   holdProviderWrites,
@@ -24,6 +25,12 @@ import { OptionsUpgradeService } from './OptionsUpgradeService'
  * leaves extensionOptions as it was and readiness failed, and the next start
  * redoes it.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 function createDanmakuSources(custom: Record<string, unknown>) {
   return {
@@ -69,7 +76,7 @@ const derivedBuiltins: ProviderConfig[] = [
 ]
 
 async function seedLegacyProfile(custom: Record<string, unknown>) {
-  await fakeBrowser.storage.sync.set({
+  await storage.sync.set({
     extensionOptions: {
       version: 20,
       data: {
@@ -92,12 +99,12 @@ async function upgradeLegacyProfile(custom: Record<string, unknown>) {
 }
 
 async function readStoredStore(name: string) {
-  const entry = await fakeBrowser.storage.sync.get(name)
+  const entry = await storage.sync.get(name)
   return entry[name] as { version: number; data: unknown } | undefined
 }
 
 async function readStoredProviders() {
-  const entry = await fakeBrowser.storage.sync.get('providerConfig')
+  const entry = await storage.sync.get('providerConfig')
   return entry.providerConfig as { version: number; data: ProviderConfig[] }
 }
 
@@ -160,7 +167,7 @@ describe('startup upgrade of a profile that predates providerConfig', () => {
       await seedV150Store(name)
     }
     const fixture = readV150Store<Record<string, unknown>>('extensionOptions')
-    await fakeBrowser.storage.sync.set({
+    await storage.sync.set({
       extensionOptions: {
         version: 20,
         data: {
@@ -170,16 +177,14 @@ describe('startup upgrade of a profile that predates providerConfig', () => {
       },
     })
 
-    const set = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync)
+    const set = storage.sync.set.bind(storage.sync)
     let providersAtLatestExtensionOptions: unknown
-    vi.spyOn(fakeBrowser.storage.sync, 'set').mockImplementation(
-      async (items) => {
-        if ('extensionOptions' in items) {
-          providersAtLatestExtensionOptions = await readStoredProviders()
-        }
-        return set(items)
+    vi.spyOn(storage.sync, 'set').mockImplementation(async (items) => {
+      if ('extensionOptions' in items) {
+        providersAtLatestExtensionOptions = await readStoredProviders()
       }
-    )
+      return set(items)
+    })
 
     await createUpgradeContainer({ ready: false })
       .get(OptionsUpgradeService)
@@ -193,7 +198,7 @@ describe('startup upgrade of a profile that predates providerConfig', () => {
 
   it('does not resolve until the derived providers are written', async () => {
     await seedLegacyProfile(unconfiguredCustom)
-    const release = holdProviderWrites()
+    const release = holdProviderWrites(storage.sync)
 
     const pending = createUpgradeContainer({ ready: false })
       .get(OptionsUpgradeService)
@@ -207,7 +212,7 @@ describe('startup upgrade of a profile that predates providerConfig', () => {
 
   it('rejects and keeps danmakuSources when storage rejects the provider write', async () => {
     await seedLegacyProfile(unconfiguredCustom)
-    failNextProviderWrite(new Error('QUOTA_BYTES quota exceeded'))
+    failNextProviderWrite(storage.sync, new Error('QUOTA_BYTES quota exceeded'))
 
     await expect(
       createUpgradeContainer({ ready: false })

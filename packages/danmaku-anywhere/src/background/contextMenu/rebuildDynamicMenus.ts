@@ -1,31 +1,28 @@
 import { ContextMenuId } from '@/background/contextMenu/contextMenuId'
 import type { MountConfig } from '@/common/options/mountConfig/schema'
 import type { MountConfigService } from '@/common/options/mountConfig/service'
-import type { ContextMenusApi } from '@/common/platform/ContextMenusApi'
-import type { TabsApi } from '@/common/platform/TabsApi'
+import { platform } from '@/common/platform/platform'
 import { matchUrl } from '@/common/utils/matchUrl'
 import { createTaskQueue } from '@/common/utils/taskQueue'
-
-import { platform } from '@/common/platform/platform'
 import { tryCatch } from '@/common/utils/tryCatch'
+
+type MountConfigSource = Pick<MountConfigService, 'getAll'>
 
 const q = createTaskQueue()
 
-async function rebuildForActiveTab(
-  mountConfigService: MountConfigService,
-  tabs: TabsApi,
-  contextMenus: ContextMenusApi
-) {
-  await tryCatch(async () => contextMenus.remove(ContextMenuId.TOGGLE_SITE))
+async function rebuildForActiveTab(mountConfigService: MountConfigSource) {
+  await tryCatch(async () =>
+    platform.contextMenus.remove(ContextMenuId.TOGGLE_SITE)
+  )
 
-  const [tab] = await tabs.query({
+  const [tab] = await platform.tabs.query({
     active: true,
     lastFocusedWindow: true,
   })
   const configs = await mountConfigService.getAll()
   const matched = tab?.url ? findMatchingConfig(configs, tab.url) : undefined
 
-  contextMenus.create({
+  platform.contextMenus.create({
     id: ContextMenuId.TOGGLE_SITE,
     type: 'checkbox',
     title: platform.i18n.getMessage('menuEnableOnSite'),
@@ -35,14 +32,8 @@ async function rebuildForActiveTab(
   })
 }
 
-export function rebuildDynamicMenus(
-  mountConfigService: MountConfigService,
-  tabs: TabsApi,
-  contextMenus: ContextMenusApi
-) {
-  return q.run(() =>
-    rebuildForActiveTab(mountConfigService, tabs, contextMenus)
-  )
+export function rebuildDynamicMenus(mountConfigService: MountConfigSource) {
+  return q.run(() => rebuildForActiveTab(mountConfigService))
 }
 
 export function findMatchingConfig(configs: MountConfig[], url: string) {

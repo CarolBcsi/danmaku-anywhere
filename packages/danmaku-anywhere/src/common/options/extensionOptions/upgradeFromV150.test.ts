@@ -1,6 +1,7 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, it } from 'vitest'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { readV150Store } from '@/tests/v150Backup'
 import { defaultKeymap } from './hotkeys'
 import { isInfoPanelEnabled } from './infoPanel'
@@ -14,13 +15,19 @@ import { ExtensionOptionsService } from './service'
  * v22 take their defaults, and the result satisfies the current schema.
  */
 
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
+
 describe('extensionOptions upgrade from the v1.5.0 fixture', () => {
   const fixture = readV150Store<ExtensionOptions>('extensionOptions')
   let service: ExtensionOptionsService
   let upgraded: ExtensionOptions
 
   beforeEach(async () => {
-    await fakeBrowser.storage.sync.set({ extensionOptions: fixture })
+    await storage.sync.set({ extensionOptions: fixture })
     service = createUpgradeContainer().get(ExtensionOptionsService)
     await service.options.upgrade({})
     upgraded = await service.get()

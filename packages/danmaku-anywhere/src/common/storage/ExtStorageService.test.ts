@@ -1,5 +1,6 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { ExtStorageService } from './ExtStorageService'
 
 /**
@@ -8,6 +9,12 @@ import { ExtStorageService } from './ExtStorageService'
  * that a failing storage API rejects instead of looking like an absent key or a
  * successful write, with no subscriber told about a write that did not land.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 describe('ExtStorageService', () => {
   let service: ExtStorageService<string>
@@ -18,7 +25,7 @@ describe('ExtStorageService', () => {
 
   describe('read', () => {
     test('returns the stored value for an existing key', async () => {
-      await fakeBrowser.storage.local.set({ testKey: 'testValue' })
+      await storage.local.set({ testKey: 'testValue' })
 
       await expect(service.read()).resolves.toBe('testValue')
     })
@@ -35,7 +42,7 @@ describe('ExtStorageService', () => {
 
       await service.set('testValue')
 
-      expect(await fakeBrowser.storage.local.get('testKey')).toEqual({
+      expect(await storage.local.get('testKey')).toEqual({
         testKey: 'testValue',
       })
       expect(listener).toHaveBeenCalledWith('testValue')
@@ -44,7 +51,7 @@ describe('ExtStorageService', () => {
 
   describe('delete', () => {
     test('removes the key and notifies subscribers', async () => {
-      await fakeBrowser.storage.local.set({
+      await storage.local.set({
         testKey: 'testValue',
         other: 'keep',
       })
@@ -53,7 +60,7 @@ describe('ExtStorageService', () => {
 
       await service.delete()
 
-      expect(await fakeBrowser.storage.local.get(null)).toEqual({
+      expect(await storage.local.get(null)).toEqual({
         other: 'keep',
       })
       expect(listener).toHaveBeenCalledWith(undefined)
@@ -62,7 +69,7 @@ describe('ExtStorageService', () => {
 
   describe('clearStorage', () => {
     test('clears all storage and notifies subscribers', async () => {
-      await fakeBrowser.storage.local.set({
+      await storage.local.set({
         testKey: 'testValue',
         other: 'gone',
       })
@@ -71,7 +78,7 @@ describe('ExtStorageService', () => {
 
       await service.clearStorage()
 
-      expect(await fakeBrowser.storage.local.get(null)).toEqual({})
+      expect(await storage.local.get(null)).toEqual({})
       expect(listener).toHaveBeenCalledWith(undefined)
     })
   })
@@ -96,7 +103,7 @@ describe('ExtStorageService', () => {
       const listener = vi.fn()
       service.subscribe(listener)
 
-      await fakeBrowser.storage.local.set({ testKey: 'fromElsewhere' })
+      await storage.local.set({ testKey: 'fromElsewhere' })
 
       expect(listener).toHaveBeenCalledWith('fromElsewhere')
     })
@@ -106,7 +113,7 @@ describe('ExtStorageService', () => {
       const listener = vi.fn()
       service.subscribe(listener)
 
-      await fakeBrowser.storage.local.set({ other: 'value' })
+      await storage.local.set({ other: 'value' })
 
       expect(listener).not.toHaveBeenCalled()
     })
@@ -117,7 +124,7 @@ describe('ExtStorageService', () => {
       service.subscribe(listener)
       service.destroy()
 
-      await fakeBrowser.storage.local.set({ testKey: 'afterDestroy' })
+      await storage.local.set({ testKey: 'afterDestroy' })
 
       expect(listener).not.toHaveBeenCalled()
     })
@@ -135,16 +142,14 @@ describe('ExtStorageService', () => {
 
   describe('storage failures', () => {
     test('read rejects when the storage API fails', async () => {
-      await fakeBrowser.storage.local.set({ testKey: 'testValue' })
-      vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(
-        new Error('IO error')
-      )
+      await storage.local.set({ testKey: 'testValue' })
+      vi.spyOn(storage.local, 'get').mockRejectedValue(new Error('IO error'))
 
       await expect(service.read()).rejects.toThrow('IO error')
     })
 
     test('set rejects and notifies no subscriber when the write fails', async () => {
-      vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(
+      vi.spyOn(storage.local, 'set').mockRejectedValue(
         new Error('QUOTA_BYTES quota exceeded')
       )
       const listener = vi.fn()
@@ -157,10 +162,8 @@ describe('ExtStorageService', () => {
     })
 
     test('delete rejects and notifies no subscriber when the removal fails', async () => {
-      await fakeBrowser.storage.local.set({ testKey: 'testValue' })
-      vi.spyOn(fakeBrowser.storage.local, 'remove').mockRejectedValue(
-        new Error('IO error')
-      )
+      await storage.local.set({ testKey: 'testValue' })
+      vi.spyOn(storage.local, 'remove').mockRejectedValue(new Error('IO error'))
       const listener = vi.fn()
       service.subscribe(listener)
 
@@ -169,9 +172,7 @@ describe('ExtStorageService', () => {
     })
 
     test('clearStorage rejects and notifies no subscriber when the clear fails', async () => {
-      vi.spyOn(fakeBrowser.storage.local, 'clear').mockRejectedValue(
-        new Error('IO error')
-      )
+      vi.spyOn(storage.local, 'clear').mockRejectedValue(new Error('IO error'))
       const listener = vi.fn()
       service.subscribe(listener)
 

@@ -1,26 +1,29 @@
-import { getStorageArea } from '@/common/storage/getStorageArea'
+import { platform } from '@/common/platform/platform'
+import type {
+  ExtStorageType,
+  StorageAreaApi,
+  StorageChanges,
+} from '@/common/platform/StorageAreasApi'
 import { invariant } from '../utils/utils'
 
 export interface ExtStorageServiceOptions {
-  storageType?: 'local' | 'sync' | 'session'
+  storageType?: ExtStorageType
 }
 
 type ExtStorageServiceListener<T> = (value: T | undefined) => void
 
-type StorageAreaListener = (
-  changes: Record<string, chrome.storage.StorageChange>
-) => void
+type StorageAreaListener = (changes: StorageChanges) => void
 
 export class ExtStorageService<T> {
   private listeners = new Set<ExtStorageServiceListener<T>>()
-  private storage: chrome.storage.StorageArea
+  private storage: StorageAreaApi
   private listener?: StorageAreaListener
 
   constructor(
     private key: string | string[] | null,
     options: ExtStorageServiceOptions
   ) {
-    this.storage = getStorageArea(options.storageType ?? 'local')
+    this.storage = platform.storage[options.storageType ?? 'local']
   }
 
   setup() {

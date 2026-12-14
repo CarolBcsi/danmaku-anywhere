@@ -1,6 +1,7 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ReadinessGate } from '@/common/options/readinessService/ReadinessService'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { silentLogger } from '@/tests/silentLogger'
 import { OptionsService } from './OptionsService'
 
@@ -12,6 +13,12 @@ import { OptionsService } from './OptionsService'
  * store from a stored empty list, and set/update rejecting when the write
  * fails.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 interface Counter {
   count: number
@@ -41,11 +48,11 @@ function createCounterService(
 }
 
 async function storeRaw(value: unknown) {
-  await fakeBrowser.storage.local.set({ [KEY]: value })
+  await storage.local.set({ [KEY]: value })
 }
 
 async function readRaw() {
-  const stored = await fakeBrowser.storage.local.get(KEY)
+  const stored = await storage.local.get(KEY)
   return stored[KEY]
 }
 
@@ -71,7 +78,7 @@ describe('OptionsService', () => {
     it('leaves a store already at the latest version unwritten', async () => {
       await storeRaw({ data: { count: 5 }, version: 2 })
       const service = createCounterService(readiness)
-      const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+      const set = vi.spyOn(storage.local, 'set')
 
       await service.upgrade()
 
@@ -94,10 +101,8 @@ describe('OptionsService', () => {
     it('rejects on a read error and writes nothing', async () => {
       await storeRaw({ data: { count: 5 }, version: 1 })
       const service = createCounterService(readiness)
-      vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(
-        new Error('IO error')
-      )
-      const set = vi.spyOn(fakeBrowser.storage.local, 'set')
+      vi.spyOn(storage.local, 'get').mockRejectedValue(new Error('IO error'))
+      const set = vi.spyOn(storage.local, 'set')
 
       await expect(service.upgrade()).rejects.toThrow('IO error')
 
@@ -108,7 +113,7 @@ describe('OptionsService', () => {
       await storeRaw({ data: { count: 5 }, version: 1 })
       const service = createCounterService(readiness)
       const set = vi
-        .spyOn(fakeBrowser.storage.local, 'set')
+        .spyOn(storage.local, 'set')
         .mockRejectedValue(new Error('QUOTA_BYTES quota exceeded'))
 
       await expect(service.upgrade()).rejects.toThrow(
@@ -136,7 +141,7 @@ describe('OptionsService', () => {
       const service = createCounterService(readiness, () => {
         throw new Error('bad data')
       })
-      vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(
+      vi.spyOn(storage.local, 'set').mockRejectedValue(
         new Error('QUOTA_BYTES quota exceeded')
       )
 
@@ -176,9 +181,7 @@ describe('OptionsService', () => {
 
     it('rejects on a read error', async () => {
       const service = createListService()
-      vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(
-        new Error('IO error')
-      )
+      vi.spyOn(storage.local, 'get').mockRejectedValue(new Error('IO error'))
 
       await expect(service.readStoredUnblocked()).rejects.toThrow('IO error')
     })
@@ -191,7 +194,7 @@ describe('OptionsService', () => {
 
     it('set rejects when the write fails', async () => {
       const service = createCounterService(readiness)
-      vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(
+      vi.spyOn(storage.local, 'set').mockRejectedValue(
         new Error('QUOTA_BYTES quota exceeded')
       )
 
@@ -202,7 +205,7 @@ describe('OptionsService', () => {
 
     it('update rejects when the write fails', async () => {
       const service = createCounterService(readiness)
-      vi.spyOn(fakeBrowser.storage.local, 'set').mockRejectedValue(
+      vi.spyOn(storage.local, 'set').mockRejectedValue(
         new Error('QUOTA_BYTES quota exceeded')
       )
 
@@ -213,9 +216,7 @@ describe('OptionsService', () => {
 
     it('get rejects on a read error instead of returning defaults', async () => {
       const service = createCounterService(readiness)
-      vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValue(
-        new Error('IO error')
-      )
+      vi.spyOn(storage.local, 'get').mockRejectedValue(new Error('IO error'))
 
       await expect(service.get()).rejects.toThrow('IO error')
     })

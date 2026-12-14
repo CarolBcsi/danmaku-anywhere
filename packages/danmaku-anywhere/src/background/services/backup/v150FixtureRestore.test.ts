@@ -1,4 +1,3 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import type { Container } from 'inversify'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -9,6 +8,12 @@ import { PROXY_DDP_BASE_URL } from '@/common/options/providerConfig/constant'
 import type { ProviderConfig } from '@/common/options/providerConfig/schema'
 import { OptionsUpgradeService } from '@/common/options/upgrade/OptionsUpgradeService'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
+import { createFakeExtensionRuntimeApi } from '@/tests/platform/createFakeExtensionRuntimeApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import {
+  createFakeStorageAreasApi,
+  type FakeStorageAreasApi,
+} from '@/tests/platform/createFakeStorageAreasApi'
 import {
   readV150Backup,
   readV150Store,
@@ -23,6 +28,9 @@ import { ConfigStateService } from './ConfigStateService'
  * contents, and that exporting the restored state and restoring that export
  * again changes nothing.
  */
+
+let storage: FakeStorageAreasApi
+const runtime = createFakeExtensionRuntimeApi({ version: '1.6.0' })
 
 const FIXTURE_STORES = [
   'extensionOptions',
@@ -44,6 +52,7 @@ async function readStores(container: Container) {
 }
 
 async function upgradeAtStartup() {
+  installFakePlatform({ storage, runtime })
   for (const name of FIXTURE_STORES) {
     await seedV150Store(name)
   }
@@ -53,6 +62,7 @@ async function upgradeAtStartup() {
 }
 
 async function restoreFile() {
+  installFakePlatform({ storage, runtime })
   const container = createUpgradeContainer()
   const configState = container.get(ConfigStateService)
   const result = await configState.restoreState(readV150Backup())
@@ -61,11 +71,7 @@ async function restoreFile() {
 
 describe('restoring the v1.5.0 backup fixture', () => {
   beforeEach(() => {
-    vi.spyOn(fakeBrowser.runtime, 'getManifest').mockReturnValue({
-      manifest_version: 3,
-      name: 'Test extension',
-      version: '1.6.0',
-    })
+    storage = createFakeStorageAreasApi()
     vi.spyOn(console, 'warn').mockImplementation(() => undefined)
   })
 
@@ -87,7 +93,7 @@ describe('restoring the v1.5.0 backup fixture', () => {
       const { container } = await restoreFile()
       const restored = await readStores(container)
 
-      fakeBrowser.reset()
+      storage = createFakeStorageAreasApi()
       const upgraded = await upgradeAtStartup()
 
       expect(restored[name]).toEqual(upgraded[name])

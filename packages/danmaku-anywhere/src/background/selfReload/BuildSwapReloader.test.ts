@@ -1,15 +1,7 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { backgroundContainerModule } from '@/background/ioc'
 import { LoggerSymbol } from '@/common/Logger'
-import { AlarmsApiSymbol } from '@/common/platform/AlarmsApi'
-import { ExtensionRuntimeApiSymbol } from '@/common/platform/ExtensionRuntimeApi'
-import {
-  type ManagementApi,
-  ManagementApiSymbol,
-} from '@/common/platform/ManagementApi'
-import { ScriptingApiSymbol } from '@/common/platform/ScriptingApi'
-import { TabsApiSymbol } from '@/common/platform/TabsApi'
+import type { ManagementApi } from '@/common/platform/ManagementApi'
 import { createTestContainer } from '@/tests/createTestContainer'
 import {
   createFakeAlarmsApi,
@@ -19,11 +11,16 @@ import {
   createFakeExtensionRuntimeApi,
   type FakeExtensionRuntimeApi,
 } from '@/tests/platform/createFakeExtensionRuntimeApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import {
   createFakeScriptingApi,
   type FakeScriptingApi,
   runInjectedFunc,
 } from '@/tests/platform/createFakeScriptingApi'
+import {
+  createFakeStorageAreasApi,
+  type FakeStorageAreasApi,
+} from '@/tests/platform/createFakeStorageAreasApi'
 import { createFakeTab } from '@/tests/platform/createFakeTab'
 import {
   createFakeTabsApi,
@@ -46,6 +43,7 @@ let runtime: FakeExtensionRuntimeApi
 let alarms: FakeAlarmsApi
 let tabs: FakeTabsApi
 let scripting: FakeScriptingApi
+let storage: FakeStorageAreasApi
 
 const management: ManagementApi = {
   getSelf: async () => ({ installType }) as chrome.management.ExtensionInfo,
@@ -56,16 +54,10 @@ function setInstallType(type: chrome.management.ExtensionInfo['installType']) {
 }
 
 function createReloader() {
+  installFakePlatform({ alarms, tabs, scripting, runtime, management, storage })
   return createTestContainer(
     [backgroundContainerModule],
-    [
-      { identifier: LoggerSymbol, value: silentLogger },
-      { identifier: AlarmsApiSymbol, value: alarms },
-      { identifier: TabsApiSymbol, value: tabs },
-      { identifier: ScriptingApiSymbol, value: scripting },
-      { identifier: ExtensionRuntimeApiSymbol, value: runtime },
-      { identifier: ManagementApiSymbol, value: management },
-    ]
+    [{ identifier: LoggerSymbol, value: silentLogger }]
   ).get(BuildSwapReloader)
 }
 
@@ -103,13 +95,13 @@ async function fireCheck() {
 }
 
 beforeEach(() => {
-  fakeBrowser.reset()
   markerTag = undefined
   installType = 'normal'
   runtime = createFakeExtensionRuntimeApi()
   alarms = createFakeAlarmsApi()
   tabs = createFakeTabsApi()
   scripting = createFakeScriptingApi()
+  storage = createFakeStorageAreasApi()
   openTabs()
   vi.stubGlobal(
     'fetch',

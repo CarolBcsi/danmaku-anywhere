@@ -1,5 +1,6 @@
-import { fakeBrowser } from '@webext-core/fake-browser'
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
+import type { FakeStorageAreasApi } from '@/tests/platform/createFakeStorageAreasApi'
 import { silentLogger } from '@/tests/silentLogger'
 import type { IStoreService } from './IStoreService'
 import { OptionsService } from './optionsService/OptionsService'
@@ -12,6 +13,12 @@ import { upgradeStores } from './upgradeStores'
  * rejects naming it, so the stores after it keep their old data for a retry.
  * A read error rejects before anything is written.
  */
+
+let storage: FakeStorageAreasApi
+
+beforeEach(() => {
+  storage = installFakePlatform().storage
+})
 
 interface Value {
   value: string
@@ -40,26 +47,24 @@ function createStore(key: string, onMigrate?: (stores: StoreSnapshot) => void) {
 }
 
 function storeAt(key: string, value: string, version: number) {
-  return fakeBrowser.storage.local.set({
+  return storage.local.set({
     [key]: { data: { value }, version },
   })
 }
 
 async function readRaw(key: string) {
-  const stored = await fakeBrowser.storage.local.get(key)
+  const stored = await storage.local.get(key)
   return stored[key]
 }
 
 function failWritesTo(key: string) {
-  const set = fakeBrowser.storage.local.set.bind(fakeBrowser.storage.local)
-  return vi
-    .spyOn(fakeBrowser.storage.local, 'set')
-    .mockImplementation(async (items) => {
-      if (key in items) {
-        throw new Error('QUOTA_BYTES quota exceeded')
-      }
-      return set(items)
-    })
+  const set = storage.local.set.bind(storage.local)
+  return vi.spyOn(storage.local, 'set').mockImplementation(async (items) => {
+    if (key in items) {
+      throw new Error('QUOTA_BYTES quota exceeded')
+    }
+    return set(items)
+  })
 }
 
 describe('upgradeStores', () => {
@@ -133,9 +138,7 @@ describe('upgradeStores', () => {
 
   it('rejects before writing when a store cannot be read', async () => {
     await storeAt('alpha', 'a', 1)
-    vi.spyOn(fakeBrowser.storage.local, 'get').mockRejectedValueOnce(
-      new Error('IO error')
-    )
+    vi.spyOn(storage.local, 'get').mockRejectedValueOnce(new Error('IO error'))
 
     await expect(
       upgradeStores([createStore('alpha')], silentLogger)

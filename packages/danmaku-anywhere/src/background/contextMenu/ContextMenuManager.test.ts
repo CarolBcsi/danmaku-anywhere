@@ -2,15 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { LoggerSymbol } from '@/common/Logger'
 import type { MountConfig } from '@/common/options/mountConfig/schema'
 import { MountConfigService } from '@/common/options/mountConfig/service'
-import { ContextMenusApiSymbol } from '@/common/platform/ContextMenusApi'
-import { ExtensionRuntimeApiSymbol } from '@/common/platform/ExtensionRuntimeApi'
-import { TabsApiSymbol } from '@/common/platform/TabsApi'
-import { WindowsApiSymbol } from '@/common/platform/WindowsApi'
 import { createTestContainer } from '@/tests/createTestContainer'
-import { createFakeContextMenusApi } from '@/tests/platform/createFakeContextMenusApi'
-import { createFakeExtensionRuntimeApi } from '@/tests/platform/createFakeExtensionRuntimeApi'
-import { createFakeTabsApi } from '@/tests/platform/createFakeTabsApi'
-import { createFakeWindowsApi } from '@/tests/platform/createFakeWindowsApi'
 import { silentLogger } from '@/tests/silentLogger'
 import { ContextMenuManager } from './ContextMenuManager'
 
@@ -45,13 +37,6 @@ function setup(initial: MountConfig[]) {
     [
       { identifier: MountConfigService, value: service },
       { identifier: LoggerSymbol, value: silentLogger },
-      { identifier: TabsApiSymbol, value: createFakeTabsApi() },
-      {
-        identifier: ExtensionRuntimeApiSymbol,
-        value: createFakeExtensionRuntimeApi(),
-      },
-      { identifier: WindowsApiSymbol, value: createFakeWindowsApi() },
-      { identifier: ContextMenusApiSymbol, value: createFakeContextMenusApi() },
     ]
   ).get(ContextMenuManager)
   return { manager, configs }

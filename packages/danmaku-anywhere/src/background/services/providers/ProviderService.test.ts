@@ -6,7 +6,6 @@ import {
   type EpisodeMeta,
   type WithSeason,
 } from '@danmaku-anywhere/danmaku-model'
-import { fakeBrowser } from '@webext-core/fake-browser'
 import { Dexie } from 'dexie'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { backgroundContainerModule } from '@/background/ioc'
@@ -30,6 +29,8 @@ import {
 } from '@/tests/createTestContainer'
 import { createUpgradeContainer } from '@/tests/createUpgradeContainer'
 import { makeSeason, makeSeasonInsert } from '@/tests/factories'
+import { type FakeExtensionRuntimeApi } from '@/tests/platform/createFakeExtensionRuntimeApi'
+import { installFakePlatform } from '@/tests/platform/createFakePlatform'
 import { silentLogger } from '@/tests/silentLogger'
 import type { SourceProvider } from './IDanmakuProvider'
 import { MANIFEST_RUN_OPTIONS } from './ManifestProviderService'
@@ -116,6 +117,12 @@ interface ServiceDoubles {
 function runBatch<T>(run: () => Promise<T>): Promise<T> {
   return run()
 }
+
+let runtime: FakeExtensionRuntimeApi
+
+beforeEach(() => {
+  runtime = installFakePlatform().runtime
+})
 
 function buildService(doubles: ServiceDoubles = {}) {
   const overrides: TestContainerOverride<unknown>[] = [
@@ -1000,7 +1007,7 @@ describe('ProviderService.setup', () => {
 
     service.setup()
 
-    expect(fakeBrowser.runtime.onInstalled.hasListeners()).toBe(true)
+    expect(runtime.onInstalled.hasListeners()).toBe(true)
   })
 })
 
@@ -1120,24 +1127,23 @@ describe('ProviderService.seedDefaultProviders', () => {
   })
 
   it('leaves the seed flag unset when the config write fails', async () => {
+    const { storage } = installFakePlatform()
     const providerConfigService = createUpgradeContainer().get(
       ProviderConfigService
     )
-    await fakeBrowser.storage.sync.set({
+    await storage.sync.set({
       providerConfig: {
         data: [],
         version: providerConfigService.options.latestVersion,
       },
     })
-    const syncSet = fakeBrowser.storage.sync.set.bind(fakeBrowser.storage.sync)
-    vi.spyOn(fakeBrowser.storage.sync, 'set').mockImplementation(
-      async (items) => {
-        if ('providerConfig' in items) {
-          throw new Error('QUOTA_BYTES quota exceeded')
-        }
-        return syncSet(items)
+    const syncSet = storage.sync.set.bind(storage.sync)
+    vi.spyOn(storage.sync, 'set').mockImplementation(async (items) => {
+      if ('providerConfig' in items) {
+        throw new Error('QUOTA_BYTES quota exceeded')
       }
-    )
+      return syncSet(items)
+    })
     const { service } = buildForSeed({ providerConfigService })
 
     await expect(service.seedDefaultProviders()).rejects.toThrow(
@@ -1173,7 +1179,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     })
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })
@@ -1187,7 +1193,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     const { service, set, markSeeded } = buildForSeed({})
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' })
+    await runtime.onInstalled.dispatch({ reason: 'install' })
 
     expect(set).toHaveBeenCalledTimes(1)
     expect(markSeeded).toHaveBeenCalledTimes(1)
@@ -1245,7 +1251,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     const { service, set, markSeeded } = buildForSeed({})
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })
@@ -1258,7 +1264,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     const { service, set, hasSeeded } = buildForSeed({ seeded: true })
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })
@@ -1293,7 +1299,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     })
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })
@@ -1313,7 +1319,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     vi.spyOn(service, 'syncCatalog').mockRejectedValue(new Error('boom'))
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })
@@ -1331,7 +1337,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     })
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({ reason: 'install' })
+    await runtime.onInstalled.dispatch({ reason: 'install' })
 
     expect(set).not.toHaveBeenCalled()
   })
@@ -1343,7 +1349,7 @@ describe('ProviderService.seedDefaultProviders', () => {
     })
 
     service.setup()
-    await fakeBrowser.runtime.onInstalled.trigger({
+    await runtime.onInstalled.dispatch({
       reason: 'update',
       previousVersion: '1.5.0',
     })

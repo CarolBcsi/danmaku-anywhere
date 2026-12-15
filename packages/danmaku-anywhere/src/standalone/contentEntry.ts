@@ -1,3 +1,4 @@
+import { createDevApiForwarder } from './devApiForwarder'
 import { installStandalonePlatform } from './installStandalonePlatform'
 import { findPreviewVideo, PREVIEW_VIDEOS } from './previewVideos'
 import {
@@ -125,3 +126,5 @@ if (popupFrame) {
 // pages a mount config matches. Here both run in the preview page.
 await import('@/content/player/index')
 await import('@/content/controller/index')
+
+globalThis.__da = createDevApiForwarder(bus) as typeof globalThis.__da

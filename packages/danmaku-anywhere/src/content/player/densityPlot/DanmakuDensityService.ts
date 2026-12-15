@@ -158,13 +158,7 @@ export class DanmakuDensityService {
     })
     this.chip.moveHandle.addEventListener('pointerleave', () => this.endHint())
     this.chip.optionsButton.addEventListener('pointerenter', (event) => {
-      this.hint(
-        event,
-        i18n.t(
-          'densityPlot.chipOptionsTip',
-          'More options · Right-click also opens them'
-        )
-      )
+      this.hint(event, i18n.t('densityPlot.chipOptionsTip', 'More options'))
     })
     this.chip.optionsButton.addEventListener('pointerleave', () =>
       this.endHint()
@@ -553,10 +547,7 @@ export class DanmakuDensityService {
           'densityPlot.chipHintTouch',
           'Tap to line up the danmaku · ⋮ for more'
         )
-      : i18n.t(
-          'densityPlot.chipHint',
-          'Drag sideways to line up the danmaku · Right-click to hide'
-        )
+      : i18n.t('densityPlot.chipHint', 'Drag sideways to line up the danmaku')
     this.chip.flash(hint, HINT_MS)
     void this.chipStore.markHintSeen()
   }

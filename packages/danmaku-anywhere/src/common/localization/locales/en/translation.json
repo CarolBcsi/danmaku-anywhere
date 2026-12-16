@@ -309,8 +309,15 @@
     "menuReset": "Reset offset",
     "menuResetPosition": "Reset position",
     "playhead": "Video position",
+    "stripAfter": "{{time}} after ›",
+    "stripBefore": "‹ {{time}} before",
     "stripDone": "Done",
-    "stripTitle": "Drag the timeline to line up the danmaku"
+    "stripResetHint": "Double-click or double-tap to reset",
+    "stripTitle": "Drag the curve to line up the danmaku",
+    "stripWholeVideo": "All",
+    "stripZoomIn": "Zoom in",
+    "stripZoomOut": "Zoom out",
+    "stripZoomToggle": "Switch between 20 seconds and the whole video"
   },
   "error": {
     "unknown": "Something went wrong."

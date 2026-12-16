@@ -2,21 +2,20 @@ import {
   type ContextMenuControl,
   routeContextMenu,
 } from '@/common/contextMenu/routeContextMenu'
-import type { ScrubDrag } from '@/common/scrub/ScrubDrag'
 import { scrubSpeed } from '@/common/scrub/ScrubDrag'
-import { FramedPreview } from '@/content/player/densityPlot/FramedPreview'
-import { startOffsetScrub } from '@/content/player/densityPlot/scrubOffset'
+import {
+  applyOffset,
+  OffsetScrub,
+  type OffsetTarget,
+} from '@/content/player/densityPlot/OffsetGesture'
 
 const DRAG_START_PX = 4
 const TAP_MAX_MS = 500
 
-export interface DensityOffsetScrubberHost {
+export interface DensityOffsetScrubberHost extends OffsetTarget {
   node: HTMLElement
   width: () => number
   duration: () => number
-  getOffset: () => number
-  preview: (offsetMs: number) => void
-  commit: (offsetMs: number) => void
   /** Whether a press on `target` grabs the chip to move it, not to sync. */
   isMoveHandle: (target: EventTarget | null) => boolean
   /** Whether `target` is a button of its own that the chip leaves alone. */
@@ -47,12 +46,8 @@ type Drag = {
   startX: number
   startY: number
   startTime: number
-  startOffset: number
-  mode: DragMode
   started: boolean
-  scrub: ScrubDrag
-  fine: boolean
-}
+} & ({ mode: 'move' } | { mode: 'sync'; offset: OffsetScrub; fine: boolean })
 
 /**
  * Turns input on the offset chip into offset changes, chip moves and its
@@ -63,10 +58,8 @@ type Drag = {
  */
 export class DensityOffsetScrubber {
   private drag: Drag | null = null
-  private readonly framed: FramedPreview
 
   constructor(private readonly host: DensityOffsetScrubberHost) {
-    this.framed = new FramedPreview(host.getOffset, host.preview)
     host.node.addEventListener('pointerdown', this.handlePointerDown)
     host.node.addEventListener('pointermove', this.handlePointerMove)
     host.node.addEventListener('pointerup', this.handlePointerUp)
@@ -102,24 +95,27 @@ export class DensityOffsetScrubber {
       return
     }
     this.host.node.setPointerCapture(event.pointerId)
-    const mode = this.host.isMoveHandle(event.target) ? 'move' : 'sync'
-    this.drag = {
+    const start = {
       pointerId: event.pointerId,
       pointerType: event.pointerType,
       startX: event.clientX,
       startY: event.clientY,
       startTime: event.timeStamp,
-      startOffset: this.host.getOffset(),
-      mode,
       started: false,
-      scrub: startOffsetScrub(event.clientX, this.host.getOffset(), () => ({
+    }
+    if (this.host.isMoveHandle(event.target)) {
+      this.drag = { ...start, mode: 'move' }
+      this.host.grabChip()
+      return
+    }
+    this.drag = {
+      ...start,
+      mode: 'sync',
+      offset: new OffsetScrub(this.host, event.clientX, () => ({
         width: this.host.width(),
         duration: this.host.duration(),
       })),
       fine: false,
-    }
-    if (mode === 'move') {
-      this.host.grabChip()
     }
   }
 
@@ -148,7 +144,7 @@ export class DensityOffsetScrubber {
       this.host.setFine(fine)
     }
     this.host.pull(fine ? 0 : dx)
-    this.framed.set(drag.scrub.move(event.clientX, speed))
+    drag.offset.move(event.clientX, speed)
   }
 
   private handlePointerUp = (event: PointerEvent) => {
@@ -163,10 +159,6 @@ export class DensityOffsetScrubber {
       }
       return
     }
-    if (drag.mode === 'sync') {
-      this.framed.set(drag.scrub.move(event.clientX, scrubSpeed(event)))
-      this.framed.flush()
-    }
     this.host.setDragging(null, event.pointerType)
     if (drag.mode === 'move') {
       this.host.dropChip(
@@ -175,7 +167,8 @@ export class DensityOffsetScrubber {
       )
       return
     }
-    this.commitIfChanged(drag)
+    drag.offset.move(event.clientX, scrubSpeed(event))
+    drag.offset.finish()
   }
 
   private handlePointerCancel = (event: PointerEvent) => {
@@ -202,7 +195,7 @@ export class DensityOffsetScrubber {
       this.host.cancelMove()
       return
     }
-    this.commitIfChanged(drag)
+    drag.offset.finish()
   }
 
   private end(pointerId: number) {
@@ -211,18 +204,10 @@ export class DensityOffsetScrubber {
       return null
     }
     this.drag = null
-    this.framed.flush()
     if (this.host.node.hasPointerCapture(pointerId)) {
       this.host.node.releasePointerCapture(pointerId)
     }
     return drag
-  }
-
-  private commitIfChanged(drag: Drag) {
-    const offset = this.host.getOffset()
-    if (offset !== drag.startOffset) {
-      this.host.commit(offset)
-    }
   }
 
   private handleContextMenu = (event: MouseEvent) => {
@@ -245,10 +230,6 @@ export class DensityOffsetScrubber {
     }
     event.preventDefault()
     event.stopPropagation()
-    if (this.host.getOffset() === 0) {
-      return
-    }
-    this.host.preview(0)
-    this.host.commit(0)
+    applyOffset(this.host, 0)
   }
 }

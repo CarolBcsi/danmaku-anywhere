@@ -337,7 +337,6 @@
 
 .da-offset-chip-menu-item:disabled {
   color: var(--da-text-muted);
-  opacity: 0.6;
   cursor: default;
 }
 
@@ -358,8 +357,9 @@
   position: absolute;
   left: 8px;
   right: 8px;
+  container-type: inline-size;
   z-index: 3;
-  padding: 6px 0 4px;
+  padding: 8px 0 2px;
   border-radius: var(--da-radius-card);
   color: var(--da-text-muted);
   font-family: var(--da-font);
@@ -378,62 +378,256 @@
 .da-alignment-strip-head {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 0 8px 4px 10px;
+  gap: 10px;
+  padding: 0 8px 8px;
 }
 
-.da-alignment-strip-head b {
-  margin-right: auto;
-  color: var(--da-text);
-  font-variant-numeric: tabular-nums;
-}
-
-.da-alignment-strip-done {
-  min-height: 32px;
-  padding: 0 14px;
+.da-alignment-strip-head button {
+  min-height: 30px;
+  padding: 0;
   border: 0;
   border-radius: 999px;
-  background: var(--da-primary);
-  color: #fff;
+  background: none;
+  color: var(--da-text);
   font: inherit;
-  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
   cursor: pointer;
 }
 
+.da-alignment-strip-zoom,
+.da-alignment-strip-offset {
+  display: flex;
+  align-items: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--da-text) 9%, transparent);
+}
+
+.da-alignment-strip-head .da-alignment-strip-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+}
+
+.da-alignment-strip-head .da-alignment-strip-icon:disabled {
+  color: var(--da-text-muted);
+  opacity: 0.4;
+  cursor: default;
+}
+
+.da-alignment-strip-zoom-icon {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+
+.da-alignment-strip-head .da-alignment-strip-zoom-label {
+  min-width: 3.2em;
+  color: var(--da-text);
+  text-align: center;
+}
+
+.da-alignment-strip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.da-alignment-strip-head .da-alignment-strip-value {
+  min-width: 4.5em;
+  padding: 0 12px;
+  transition: padding 0.2s ease;
+  color: var(--da-text-muted);
+  font-size: var(--da-fs-caption);
+  font-weight: 600;
+  text-align: center;
+}
+
+.da-alignment-strip-head .da-alignment-strip-value-shifted {
+  padding-right: 0;
+  color: var(--da-text);
+}
+
+.da-alignment-strip-head .da-alignment-strip-reset {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  overflow: hidden;
+  color: var(--da-text-muted);
+  transition:
+    width 0.2s ease,
+    opacity 0.2s ease,
+    visibility 0.2s;
+}
+
+.da-alignment-strip-reset-icon {
+  width: 15px;
+  height: 15px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.da-alignment-strip-head .da-alignment-strip-reset-idle {
+  width: 0;
+  visibility: hidden;
+  opacity: 0;
+}
+
+.da-alignment-strip-head .da-alignment-strip-icon:hover:not(:disabled),
+.da-alignment-strip-head .da-alignment-strip-reset:hover,
+.da-alignment-strip-head .da-alignment-strip-zoom-label:hover {
+  background: color-mix(in srgb, var(--da-text) 14%, transparent);
+  color: var(--da-text);
+}
+
+.da-alignment-strip-head .da-alignment-strip-done {
+  padding: 0 14px;
+  background: var(--da-primary);
+  color: var(--da-primary-on);
+  font-weight: 600;
+}
+
+.da-alignment-strip-track {
+  position: relative;
+}
+
+.da-alignment-strip-edge {
+  position: absolute;
+  top: 0;
+  padding: 2px 10px;
+  font-size: 10px;
+  white-space: nowrap;
+  text-shadow: 0 0 4px var(--da-surface);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+
+.da-alignment-strip-edge-shown {
+  opacity: 1;
+}
+
+.da-alignment-strip-edge-start {
+  left: 0;
+}
+
+.da-alignment-strip-edge-end {
+  right: 0;
+}
+
+/*
+ * Each side fades out through its own mask layer, slid off the plot when
+ * there is no more video on that side. Sliding keeps the change animatable,
+ * which swapping the gradient would not.
+ */
 .da-alignment-strip-plot {
   display: block;
   width: 100%;
   overflow: hidden;
+  --da-strip-fade: 56px;
+  -webkit-mask-image:
+    linear-gradient(to right, transparent, #000 var(--da-strip-fade)),
+    linear-gradient(to left, transparent, #000 var(--da-strip-fade));
+  mask-image:
+    linear-gradient(to right, transparent, #000 var(--da-strip-fade)),
+    linear-gradient(to left, transparent, #000 var(--da-strip-fade));
+  -webkit-mask-size: calc(100% + var(--da-strip-fade)) 100%;
+  mask-size: calc(100% + var(--da-strip-fade)) 100%;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+  -webkit-mask-position:
+    calc(-1 * var(--da-strip-fade)) 0,
+    0 0;
+  mask-position:
+    calc(-1 * var(--da-strip-fade)) 0,
+    0 0;
+  transition:
+    -webkit-mask-position 0.2s,
+    mask-position 0.2s;
 }
 
-.da-alignment-strip-curve {
-  fill: color-mix(in srgb, var(--da-primary) 60%, transparent);
+.da-alignment-strip-more-start .da-alignment-strip-plot {
+  -webkit-mask-position:
+    0 0,
+    0 0;
+  mask-position:
+    0 0,
+    0 0;
 }
 
-.da-alignment-strip-ghost {
+.da-alignment-strip-more-end .da-alignment-strip-plot {
+  -webkit-mask-position:
+    calc(-1 * var(--da-strip-fade)) 0,
+    calc(-1 * var(--da-strip-fade)) 0;
+  mask-position:
+    calc(-1 * var(--da-strip-fade)) 0,
+    calc(-1 * var(--da-strip-fade)) 0;
+}
+
+.da-alignment-strip-more-start.da-alignment-strip-more-end
+  .da-alignment-strip-plot {
+  -webkit-mask-position:
+    0 0,
+    calc(-1 * var(--da-strip-fade)) 0;
+  mask-position:
+    0 0,
+    calc(-1 * var(--da-strip-fade)) 0;
+}
+
+.da-alignment-strip-fill-top {
+  stop-color: var(--da-primary);
+  stop-opacity: 0.7;
+}
+
+.da-alignment-strip-fill-bottom {
+  stop-color: var(--da-primary);
+  stop-opacity: 0.12;
+}
+
+.da-alignment-strip-crest {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.45);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-}
-
-.da-alignment-strip-links {
-  stroke: rgba(255, 255, 255, 0.8);
-  stroke-width: 1;
+  stroke: var(--da-primary);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
 }
 
 .da-alignment-strip-ruler {
-  stroke: rgba(255, 255, 255, 0.35);
+  stroke: color-mix(in srgb, var(--da-text) 22%, transparent);
+}
+
+.da-alignment-strip-tick {
+  stroke: color-mix(in srgb, var(--da-text) 14%, transparent);
+}
+
+.da-alignment-strip-tick-major {
+  stroke: color-mix(in srgb, var(--da-text) 35%, transparent);
 }
 
 .da-alignment-strip-time {
   fill: var(--da-text-muted);
   font-size: 10px;
+  text-anchor: middle;
+  font-variant-numeric: tabular-nums;
 }
 
 .da-alignment-strip-playhead {
-  stroke: #fff;
-  stroke-width: 1.5;
+  position: absolute;
+  left: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--da-text);
+  pointer-events: none;
 }
 
 @media (pointer: coarse) {
@@ -455,5 +649,36 @@
 
   .da-offset-chip-menu-item {
     padding: 10px 12px;
+  }
+
+  .da-alignment-strip-head button {
+    min-height: 40px;
+  }
+
+  .da-alignment-strip-head .da-alignment-strip-icon,
+  .da-alignment-strip-head
+    .da-alignment-strip-reset:not(.da-alignment-strip-reset-idle) {
+    width: 40px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .da-alignment-strip * {
+    transition: none;
+  }
+}
+
+@container (max-width: 520px) {
+  .da-alignment-strip-head {
+    flex-wrap: wrap;
+  }
+
+  .da-alignment-strip-title {
+    flex-basis: 100%;
+    order: 3;
+  }
+
+  .da-alignment-strip-offset {
+    margin-left: auto;
   }
 }
